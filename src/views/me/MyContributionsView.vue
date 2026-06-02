@@ -23,6 +23,10 @@
           <span v-else class="badge text-bg-light border">
             <i class="bi bi-check2-circle me-1"></i>Updated
           </span>
+
+          <span v-if="rangeError" class="badge text-bg-warning border text-dark">
+            <i class="bi bi-exclamation-circle me-1"></i>{{ rangeError }}
+          </span>
         </div>
       </div>
 
@@ -35,11 +39,12 @@
           <label class="form-label small text-muted mb-1">To</label>
           <input v-model="filters.to" type="date" class="form-control form-control-sm" />
         </div>
+
         <button
           class="btn btn-outline-secondary btn-sm"
           style="height: 31px; margin-top: 22px"
           @click="refreshAll"
-          :disabled="loadingAny"
+          :disabled="loadingAny || !!rangeError"
         >
           <i class="bi bi-arrow-repeat me-1"></i>{{ loadingAny ? "Loading..." : "Refresh" }}
         </button>
@@ -63,7 +68,7 @@
 
                 <div class="d-flex align-items-baseline gap-2 mt-1">
                   <div class="fs-3 fw-bold lh-1">
-                    {{ nextDue ? fmt(nextDue.amount_due) : "—" }}
+                    {{ nextDue ? money(nextDue.amount_due) : "—" }}
                   </div>
                   <div class="text-muted fw-semibold">RWF</div>
                 </div>
@@ -78,7 +83,8 @@
                     {{ dueLabel(nextDue.hint) }}
                   </span>
                   <span class="badge text-bg-light border">
-                    Commitment: <strong class="ms-1">{{ fmt(nextDue.commitment_amount || 0) }}</strong>
+                    Commitment:
+                    <strong class="ms-1">{{ money(nextDue.commitment_amount || 0) }}</strong>
                   </span>
                 </div>
 
@@ -101,7 +107,7 @@
         </div>
       </div>
 
-      <!-- Funding & Credit (clearer) -->
+      <!-- Funding & Credit -->
       <div class="col-md-3">
         <div class="card shadow-sm border-0 kpi h-100">
           <div class="card-body">
@@ -113,7 +119,7 @@
                   <div class="kpi-mini">
                     <div class="text-muted small">Funded for {{ nextDue.next_due_period }}</div>
                     <div class="fw-bold">
-                      {{ fmt(nextDue.already_funded || 0) }}
+                      {{ money(nextDue.already_funded || 0) }}
                       <span class="text-muted fw-semibold">RWF</span>
                     </div>
                   </div>
@@ -121,7 +127,7 @@
                   <div class="kpi-mini">
                     <div class="text-muted small">Credit balance (carry-forward)</div>
                     <div class="fw-bold">
-                      {{ fmt(nextDue.credit_balance || 0) }}
+                      {{ money(nextDue.credit_balance || 0) }}
                       <span class="text-muted fw-semibold">RWF</span>
                     </div>
                   </div>
@@ -144,7 +150,7 @@
               </span>
               <span class="badge text-bg-light border">
                 Range credit:
-                <strong class="ms-1">{{ fmt(allocMeta.credit_balance || 0) }}</strong>
+                <strong class="ms-1">{{ money(allocMeta.credit_balance || 0) }}</strong>
               </span>
             </div>
           </div>
@@ -159,7 +165,7 @@
               <div class="min-w-0">
                 <div class="text-muted small">Total contributed</div>
                 <div class="d-flex align-items-baseline gap-2 mt-1">
-                  <div class="fs-3 fw-bold lh-1">{{ fmt(summary.total_contributed) }}</div>
+                  <div class="fs-3 fw-bold lh-1">{{ money(summary.total_contributed) }}</div>
                   <div class="text-muted fw-semibold">RWF</div>
                 </div>
                 <div class="text-muted small mt-2">In selected range</div>
@@ -167,7 +173,8 @@
                 <div class="kpi-divider my-3"></div>
 
                 <div class="small text-muted">
-                  Average per record: <strong class="ms-1">{{ fmt(summary.average_contribution) }}</strong> RWF
+                  Average per record:
+                  <strong class="ms-1">{{ money(summary.average_contribution) }}</strong> RWF
                 </div>
               </div>
 
@@ -198,7 +205,7 @@
                 <div class="small text-muted">
                   Last payment:
                   <strong class="ms-1">
-                    {{ summary.last_contribution?.amount ? fmt(summary.last_contribution.amount) : "—" }}
+                    {{ summary.last_contribution?.amount ? money(summary.last_contribution.amount) : "—" }}
                   </strong>
                   <span class="text-muted">RWF</span>
                   <span class="ms-2 text-muted">
@@ -259,9 +266,12 @@
                 Posted = amount recorded in that period • Forward In = carried credit from previous periods
               </div>
               <div class="small text-muted">
-                Commitment: <strong>{{ fmt(allocMeta.commitment_amount || 0) }}</strong> RWF •
-                End credit: <strong>{{ fmt(allocMeta.credit_balance || 0) }}</strong> RWF
+                Commitment: <strong>{{ money(allocMeta.commitment_amount || 0) }}</strong> RWF •
+                End credit: <strong>{{ money(allocMeta.credit_balance || 0) }}</strong> RWF
               </div>
+            </div>
+            <div v-if="allocError" class="small text-danger mt-2">
+              <i class="bi bi-exclamation-triangle me-1"></i>{{ allocError }}
             </div>
           </div>
 
@@ -284,14 +294,14 @@
                   <td>
                     <span class="badge text-bg-light border">{{ r.period_key }}</span>
                   </td>
-                  <td class="text-end fw-semibold">{{ fmt(r.required) }}</td>
-                  <td class="text-end">{{ fmt(r.posted) }}</td>
-                  <td class="text-end">{{ fmt(r.forward_in) }}</td>
-                  <td class="text-end fw-semibold">{{ fmt(r.credited) }}</td>
+                  <td class="text-end fw-semibold">{{ money(r.required) }}</td>
+                  <td class="text-end">{{ money(r.posted) }}</td>
+                  <td class="text-end">{{ money(r.forward_in) }}</td>
+                  <td class="text-end fw-semibold">{{ money(r.credited) }}</td>
                   <td>
                     <span class="badge pill" :class="allocBadge(r.status)">{{ r.status }}</span>
                   </td>
-                  <td class="text-end fw-semibold">{{ fmt(r.carry_out) }}</td>
+                  <td class="text-end fw-semibold">{{ money(r.carry_out) }}</td>
                 </tr>
 
                 <tr v-if="loadingAllocation">
@@ -314,12 +324,11 @@
         <div v-show="activeTab === 'records'">
           <div class="px-3 py-3 border-bottom bg-light-subtle">
             <div class="d-flex flex-wrap justify-content-between gap-2">
-              <div class="small text-muted">
-                Compliance history for the selected date range
-              </div>
-              <div class="small text-muted">
-                Total: <strong>{{ rows.length }}</strong>
-              </div>
+              <div class="small text-muted">Compliance history for the selected date range</div>
+              <div class="small text-muted">Total: <strong>{{ rows.length }}</strong></div>
+            </div>
+            <div v-if="recordsError" class="small text-danger mt-2">
+              <i class="bi bi-exclamation-triangle me-1"></i>{{ recordsError }}
             </div>
           </div>
 
@@ -340,14 +349,14 @@
                 <tr v-for="c in rows" :key="c.id">
                   <td>
                     <span class="badge text-bg-light border">
-                      {{ c.period_key || periodFromExpected(c.expected_date) || "-" }}
+                      {{ periodOf(c) }}
                     </span>
                   </td>
 
-                  <td>{{ niceDate(c.expected_date) }}</td>
-                  <td>{{ c.paid_date ? niceDate(c.paid_date) : "-" }}</td>
+                  <td>{{ niceDate(c.expected_date) || "—" }}</td>
+                  <td>{{ c.paid_date ? niceDate(c.paid_date) : "—" }}</td>
 
-                  <td class="text-end fw-semibold">{{ fmt(c.amount) }}</td>
+                  <td class="text-end fw-semibold">{{ money(c.amount) }}</td>
 
                   <td>
                     <span class="badge pill" :class="statusBadge(c.status)">
@@ -357,7 +366,7 @@
 
                   <td class="text-end">
                     <span v-if="Number(c.penalty_amount) > 0" class="text-danger fw-semibold">
-                      {{ fmt(c.penalty_amount) }}
+                      {{ money(c.penalty_amount) }}
                     </span>
                     <span v-else class="text-muted">—</span>
                   </td>
@@ -407,7 +416,14 @@ export default {
         to: this.toYmd(today),
       },
 
+      rangeError: "",
+      debounceT: null,
+
+      // global + section errors
       error: "",
+      recordsError: "",
+      allocError: "",
+      nextDueError: "",
 
       // records + summary
       loadingRecords: false,
@@ -433,7 +449,6 @@ export default {
       // next due
       loadingNextDue: false,
       nextDue: null,
-      nextDueError: "",
     };
   },
 
@@ -443,17 +458,25 @@ export default {
     },
 
     paidThroughPeriod() {
-      return (
-        this.nextDue?.paid_through_period ||
-        this.allocMeta?.paid_through_period ||
-        null
-      );
+      return this.nextDue?.paid_through_period || this.allocMeta?.paid_through_period || null;
+    },
+  },
+
+  watch: {
+    "filters.from"() {
+      this.onRangeChange();
+    },
+    "filters.to"() {
+      this.onRangeChange();
     },
   },
 
   methods: {
-    fmt(n) {
-      return Number(n || 0).toLocaleString();
+    // ---- formatting ----
+    money(n) {
+      const x = Number(n || 0);
+      if (!Number.isFinite(x)) return "0";
+      return x.toLocaleString();
     },
 
     toYmd(d) {
@@ -472,13 +495,17 @@ export default {
 
     periodFromExpected(expectedDate) {
       const s = this.niceDate(expectedDate);
-      if (!s) return "";
-      return s.slice(0, 7);
+      return s ? s.slice(0, 7) : "";
     },
 
+    periodOf(c) {
+      return c?.period_key || this.periodFromExpected(c?.expected_date) || "-";
+    },
+
+    // ---- badges ----
     statusBadge(status) {
       return (
-        { paid: "text-bg-success", late: "text-bg-warning", missed: "text-bg-danger" }[status] ||
+        { paid: "text-bg-success", late: "text-bg-warning", missed: "text-bg-danger", pending: "text-bg-light border" }[status] ||
         "text-bg-secondary"
       );
     },
@@ -503,13 +530,44 @@ export default {
       return "On track";
     },
 
+    // ---- range handling ----
+    validateRange() {
+      this.rangeError = "";
+      if (!this.filters.from || !this.filters.to) return true;
+
+      const a = new Date(this.filters.from);
+      const b = new Date(this.filters.to);
+      if (isNaN(a.getTime()) || isNaN(b.getTime())) return true;
+
+      if (a.getTime() > b.getTime()) {
+        this.rangeError = "From date must be before To date.";
+        return false;
+      }
+      return true;
+    },
+
+    onRangeChange() {
+      if (!this.validateRange()) return;
+
+      if (this.debounceT) clearTimeout(this.debounceT);
+      this.debounceT = setTimeout(() => {
+        this.refreshAll();
+      }, 450);
+    },
+
+    // ---- loaders ----
     async refreshAll() {
+      if (!this.validateRange()) return;
+
       this.error = "";
+      this.recordsError = "";
+      this.allocError = "";
+      this.nextDueError = "";
+
       await Promise.all([this.loadRecords(), this.loadAllocation(), this.loadNextDue()]);
     },
 
     async loadNextDue() {
-      this.nextDueError = "";
       this.loadingNextDue = true;
       try {
         const res = await http.get("/me/next-due");
@@ -534,9 +592,9 @@ export default {
           params: { from: this.filters.from, to: this.filters.to },
         });
 
-        this.summary = res.data.summary || this.summary;
+        this.summary = res.data?.summary || this.summary;
 
-        const list = res.data.contributions || res.data.data || [];
+        const list = Array.isArray(res.data?.contributions) ? res.data.contributions : [];
         this.rows = [...list].sort((a, b) => {
           const ap = a.period_key || this.periodFromExpected(a.expected_date) || "";
           const bp = b.period_key || this.periodFromExpected(b.expected_date) || "";
@@ -544,7 +602,8 @@ export default {
           return String(b.expected_date || "").localeCompare(String(a.expected_date || ""));
         });
       } catch (e) {
-        this.error = e?.response?.data?.message || "Failed to load contributions.";
+        this.recordsError = e?.response?.data?.message || "Failed to load contribution records.";
+        if (!this.error) this.error = this.recordsError;
       } finally {
         this.loadingRecords = false;
       }
@@ -565,7 +624,9 @@ export default {
         this.allocationRows = Array.isArray(data.allocation) ? data.allocation : [];
       } catch (e) {
         this.allocationRows = [];
-        this.error = e?.response?.data?.message || this.error || "Failed to load allocation.";
+        this.allocError = e?.response?.data?.message || "Failed to load allocation.";
+        // don't override global error if records loaded fine
+        if (!this.error) this.error = this.allocError;
       } finally {
         this.loadingAllocation = false;
       }
@@ -613,7 +674,6 @@ export default {
   padding: 0.35rem 0.6rem;
 }
 
-/* Better tables */
 .table-wrap {
   max-height: 520px;
   overflow: auto;

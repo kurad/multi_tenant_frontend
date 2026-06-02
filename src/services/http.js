@@ -2,6 +2,7 @@ import axios from "axios";
 
 const http = axios.create({
   baseURL: "/api",
+  // baseURL: "https://api.gatsibo.savinga.rw/api", // Laravel API base
   headers: {
     "Content-Type": "application/json",
     Accept: "application/json",
@@ -20,7 +21,7 @@ http.interceptors.response.use(
     if (err?.response?.status === 401) {
       localStorage.removeItem("token");
       localStorage.removeItem("user");
-      window.location.href = "/login";
+      window.location.href = "/login/sms";
     }
     return Promise.reject(err);
   }

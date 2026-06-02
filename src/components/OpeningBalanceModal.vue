@@ -1,12 +1,11 @@
 <template>
-  <div class="modal fade" id="openingBalanceModal" tabindex="-1">
+  <div ref="modalEl" class="modal fade" id="openingBalanceModal" tabindex="-1">
     <div class="modal-dialog modal-lg modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header">
           <h5 class="modal-title">Set Opening Capital</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
-
         <div class="modal-body">
           <div v-if="error" class="alert alert-danger py-2 mb-3">{{ error }}</div>
 
@@ -35,7 +34,7 @@
             <!-- Amount -->
             <div class="col-md-6">
               <label class="form-label">Opening capital amount</label>
-              <input v-model.number="form.amount" type="number" min="0" class="form-control" placeholder="0" />
+              <input v-model.number="form.amount" type="number" min="0" step="0.01" class="form-control" placeholder="0" />
               <div class="text-muted small mt-1">This becomes the member’s starting savings balance.</div>
             </div>
 
@@ -63,7 +62,7 @@
 
         <div class="modal-footer">
           <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-          <button class="btn btn-primary" :disabled="saving" @click="save">
+          <button class="btn btn-primary" :disabled="saving || !canSave" @click="save">
             {{ saving ? "Saving..." : "Save" }}
           </button>
         </div>
@@ -104,6 +103,11 @@ export default {
         note: "",
       },
     };
+  },
+  computed: {
+    canSave() {
+      return !!this.form.user_id && this.form.as_of_period && this.form.amount !=="" && this.form.amount >= 0;
+    }
   },
   methods: {
     monthKeyToday() {
@@ -222,13 +226,16 @@ export default {
     },
   },
   mounted() {
-    this.modal = new Modal(document.getElementById("openingBalanceModal"));
+    const el = this.$refs.modalEl;
+  if (!el) return;
 
-    document.getElementById("openingBalanceModal")?.addEventListener("hidden.bs.modal", () => {
-      this.destroyPicker();
-      this.error = "";
-      this.saving = false;
-    });
+  this.modal = new Modal(el);
+
+  el.addEventListener("hidden.bs.modal", () => {
+    this.destroyPicker();
+    this.error = "";
+    this.saving = false;
+  });
   },
   beforeUnmount() {
     this.destroyPicker();

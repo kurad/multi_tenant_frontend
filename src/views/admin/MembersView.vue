@@ -1,5 +1,6 @@
+<!-- src/views/admin/MembersView.vue -->
 <template>
-  <div class="container py-4">
+  <div class="container-fluid py-3 py-md-4">
     <!-- Header -->
     <div
       class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3"
@@ -12,16 +13,24 @@
 
         <div class="mt-2 d-flex flex-wrap gap-2 align-items-center">
           <span class="badge text-bg-light border">
-            Results:
-            <strong class="ms-1">{{ meta.total || 0 }}</strong>
+            Results: <strong class="ms-1">{{ meta.total || 0 }}</strong>
           </span>
+
           <span v-if="loading" class="badge text-bg-light border">
             <i class="bi bi-hourglass-split me-1"></i>Loading…
+          </span>
+
+          <span v-if="activeFilterCount > 0" class="badge text-bg-primary">
+            Filters: <strong class="ms-1">{{ activeFilterCount }}</strong>
           </span>
         </div>
       </div>
 
-      <div class="d-flex gap-2">
+      <div class="d-flex gap-2 flex-wrap">
+        <button class="btn btn-outline-success" @click="openImport">
+          <i class="bi bi-upload me-2"></i>Import Members
+        </button>
+
         <button class="btn btn-primary" @click="openCreate">
           <i class="bi bi-person-plus me-2"></i>Add Member
         </button>
@@ -30,11 +39,11 @@
 
     <div v-if="error" class="alert alert-danger">{{ error }}</div>
 
-    <!-- Filters Toolbar -->
+    <!-- Filters -->
     <div class="card shadow-sm border-0 mb-3">
       <div class="card-body">
-        <div class="row g-2 align-items-end">
-          <div class="col-md-5">
+        <div class="row g-2">
+          <div class="col-12 col-lg-5">
             <label class="form-label small text-muted mb-1">Search</label>
             <div class="input-group">
               <span class="input-group-text bg-white">
@@ -45,18 +54,19 @@
                 class="form-control"
                 placeholder="Name, phone, email…"
                 @keyup.enter="applyFilters"
+                :disabled="loading"
               />
               <button
                 class="btn btn-outline-secondary"
                 @click="applyFilters"
                 :disabled="loading"
               >
-                Filter
+                Apply
               </button>
             </div>
           </div>
 
-          <div class="col-md-3">
+          <div class="col-12 col-sm-6 col-lg-3">
             <label class="form-label small text-muted mb-1">Role</label>
             <select
               v-model="filters.role"
@@ -68,10 +78,11 @@
               <option value="chair">Chair</option>
               <option value="treasurer">Treasurer</option>
               <option value="member">Member</option>
+              <option value="admin">Admin</option>
             </select>
           </div>
 
-          <div class="col-md-2">
+          <div class="col-12 col-sm-6 col-lg-2">
             <label class="form-label small text-muted mb-1">Status</label>
             <select
               v-model="filters.is_active"
@@ -85,47 +96,102 @@
             </select>
           </div>
 
-          <div class="col-md-2 d-grid">
+          <div class="col-12 col-lg-2 d-grid">
+            <label class="form-label small text-muted mb-1 d-none d-lg-block"
+              >&nbsp;</label
+            >
             <button
-              class="btn btn-outline-secondary"
+              class="btn btn-outline-dark btn-sm"
               @click="resetFilters"
               :disabled="loading"
             >
-              <i class="bi bi-x-circle me-1"></i>Clear
+              <i class="bi bi-arrow-counterclockwise me-1"></i>Clear
             </button>
           </div>
+        </div>
+
+        <div v-if="activeFilterCount > 0" class="mt-3 d-flex flex-wrap gap-2">
+          <span v-if="filters.q" class="chip">
+            Search: <strong class="ms-1">{{ filters.q }}</strong>
+            <button
+              class="chip-x"
+              type="button"
+              @click="
+                filters.q = '';
+                applyFilters();
+              "
+            >
+              ×
+            </button>
+          </span>
+
+          <span v-if="filters.role" class="chip">
+            Role: <strong class="ms-1">{{ filters.role }}</strong>
+            <button
+              class="chip-x"
+              type="button"
+              @click="
+                filters.role = '';
+                applyFilters();
+              "
+            >
+              ×
+            </button>
+          </span>
+
+          <span v-if="filters.is_active !== ''" class="chip">
+            Status:
+            <strong class="ms-1">{{
+              filters.is_active === "1" ? "Active" : "Inactive"
+            }}</strong>
+            <button
+              class="chip-x"
+              type="button"
+              @click="
+                filters.is_active = '';
+                applyFilters();
+              "
+            >
+              ×
+            </button>
+          </span>
+
+          <button
+            class="btn btn-sm btn-outline-secondary ms-auto"
+            @click="resetFilters"
+            :disabled="loading"
+          >
+            Clear all
+          </button>
         </div>
       </div>
     </div>
 
-    <!-- Table -->
-    <div class="card shadow-sm border-0">
+    <!-- Desktop table -->
+    <div class="card shadow-sm border-0 d-none d-md-block">
       <div class="card-body p-0">
-        <div class="table-responsive">
+        <div class="table-responsive members-table-wrap">
           <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
               <tr>
-                <th style="width: 34%">Member</th>
-                <th style="width: 16%">Phone</th>
-                <th style="width: 24%">Email</th>
-                <th style="width: 10%">Role</th>
-                <th style="width: 10%">Status</th>
-                <th style="width: 6%" class="text-end"></th>
+                <th class="member-col">Member</th>
+                <th class="phone-col">Phone</th>
+                <th class="email-col">Email</th>
+                <th class="role-col">Role</th>
+                <th class="status-col">Status</th>
+                <th class="opening-col">Opening</th>
+                <th class="commitment-col">Commitment</th>
+                <th class="action-col text-end"></th>
               </tr>
             </thead>
 
             <tbody>
               <tr v-for="m in rows" :key="m.id">
-                <!-- Member -->
                 <td>
                   <div class="d-flex align-items-center gap-2">
-                    <div class="avatar">
-                      {{ initials(m.name) }}
-                    </div>
+                    <div class="avatar">{{ initials(m.name) }}</div>
                     <div class="min-w-0">
-                      <div class="fw-semibold text-truncate">
-                        {{ m.name }}
-                      </div>
+                      <div class="fw-semibold text-truncate">{{ m.name }}</div>
                       <div class="text-muted small">ID: {{ m.id }}</div>
                     </div>
                   </div>
@@ -133,13 +199,8 @@
 
                 <td class="fw-semibold">{{ m.phone || "-" }}</td>
 
-                <td class="text-muted">
-                  <span
-                    class="d-inline-block text-truncate"
-                    style="max-width: 320px"
-                  >
-                    {{ m.email || "-" }}
-                  </span>
+                <td class="text-muted email-cell">
+                  <span class="email-text">{{ m.email || "-" }}</span>
                 </td>
 
                 <td>
@@ -151,36 +212,83 @@
                 <td>
                   <span
                     class="badge rounded-pill"
-                    :class="
-                      m.is_active ? 'text-bg-success' : 'text-bg-secondary'
-                    "
+                    :class="m.is_active ? 'text-bg-success' : 'text-bg-secondary'"
                   >
                     {{ m.is_active ? "Active" : "Inactive" }}
                   </span>
                 </td>
 
-                <!-- Actions -->
+                <td>
+                  <button
+                    v-if="!!m.opening_balance_any"
+                    type="button"
+                    class="badge text-bg-success border-0"
+                    style="cursor: pointer"
+                    @click="viewOpeningBalance(m)"
+                  >
+                    <i class="bi bi-eye me-1"></i>View
+                  </button>
+                  <button
+                    v-else
+                    type="button"
+                    class="badge text-bg-warning border-0"
+                    style="cursor: pointer"
+                    @click="openOpeningBalance(m)"
+                  >
+                    <i class="bi bi-plus-circle me-1"></i>Set
+                  </button>
+                </td>
+
+                <td>
+                  <button
+                    v-if="!!m.commitment_active"
+                    type="button"
+                    class="badge text-bg-success border-0"
+                    style="cursor: pointer"
+                    @click="viewCommitment(m)"
+                  >
+                    <i class="bi bi-eye me-1"></i>View
+                  </button>
+                  <button
+                    v-else
+                    type="button"
+                    class="badge text-bg-warning border-0"
+                    style="cursor: pointer"
+                    @click="openCommitment(m)"
+                  >
+                    <i class="bi bi-plus-circle me-1"></i>Set
+                  </button>
+                </td>
+
                 <td class="text-end position-relative">
                   <button
                     type="button"
-                    class="btn btn-sm btn-outline-secondary"
+                    class="btn btn-sm btn-outline-secondary action-btn"
+                    title="Actions"
                     @click.stop="toggleMenu(m.id)"
                   >
-                    Actions <i class="bi bi-chevron-down ms-1"></i>
+                    <i class="bi bi-three-dots-vertical"></i>
                   </button>
 
                   <div
                     v-if="openMenuId === m.id"
-                    class="dropdown-menu dropdown-menu-end show"
-                    style="
-                      position: absolute;
-                      right: 0;
-                      top: calc(100% + 6px);
-                      z-index: 1050;
-                    "
+                    class="action-pop shadow-sm"
+                    @click.stop
                   >
                     <button
-                      class="dropdown-item"
+                      class="action-item"
+                      type="button"
+                      @click="
+                        openStatement(m);
+                        closeMenu();
+                      "
+                    >
+                      <i class="bi bi-file-earmark-text me-2"></i>Statement
+                    </button>
+
+                    <button
+                      class="action-item"
+                      type="button"
                       @click="
                         openEdit(m);
                         closeMenu();
@@ -189,10 +297,35 @@
                       <i class="bi bi-pencil-square me-2"></i>Edit
                     </button>
 
-                    <div class="dropdown-divider"></div>
+                    <button
+                      v-if="!m.opening_balance_any"
+                      class="action-item"
+                      type="button"
+                      @click="
+                        openOpeningBalance(m);
+                        closeMenu();
+                      "
+                    >
+                      <i class="bi bi-wallet2 me-2"></i>Set Opening Balance
+                    </button>
 
                     <button
-                      class="dropdown-item"
+                      v-if="!m.commitment_active"
+                      class="action-item"
+                      type="button"
+                      @click="
+                        openCommitment(m);
+                        closeMenu();
+                      "
+                    >
+                      <i class="bi bi-calendar-check me-2"></i>Set Commitment
+                    </button>
+
+                    <div class="action-divider"></div>
+
+                    <button
+                      class="action-item"
+                      type="button"
                       :class="m.is_active ? 'text-danger' : 'text-success'"
                       @click="
                         toggleActive(m);
@@ -210,13 +343,13 @@
               </tr>
 
               <tr v-if="!loading && rows.length === 0">
-                <td colspan="6" class="text-center text-muted py-4">
+                <td colspan="8" class="text-center text-muted py-4">
                   No members found.
                 </td>
               </tr>
 
               <tr v-if="loading">
-                <td colspan="6" class="text-center text-muted py-4">
+                <td colspan="8" class="text-center text-muted py-4">
                   <i class="bi bi-hourglass-split me-2"></i>Loading members…
                 </td>
               </tr>
@@ -224,7 +357,6 @@
           </table>
         </div>
 
-        <!-- Pagination -->
         <div
           class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 border-top"
         >
@@ -244,23 +376,182 @@
               :disabled="loading || meta.current_page <= 1"
               @click="go(meta.current_page - 1)"
             >
-              <i class="bi bi-chevron-left"></i>
-              Prev
+              <i class="bi bi-chevron-left"></i> Prev
             </button>
             <button
               class="btn btn-outline-secondary btn-sm"
               :disabled="loading || meta.current_page >= meta.last_page"
               @click="go(meta.current_page + 1)"
             >
-              Next
-              <i class="bi bi-chevron-right"></i>
+              Next <i class="bi bi-chevron-right"></i>
             </button>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Create Modal -->
+    <!-- Mobile cards -->
+    <div class="d-md-none">
+      <div v-if="loading" class="card shadow-sm border-0 mb-2">
+        <div class="card-body text-muted">
+          <i class="bi bi-hourglass-split me-2"></i>Loading members…
+        </div>
+      </div>
+
+      <div v-else-if="rows.length === 0" class="card shadow-sm border-0">
+        <div class="card-body text-center text-muted py-4">
+          No members found.
+        </div>
+      </div>
+
+      <div v-else class="d-grid gap-2">
+        <div v-for="m in rows" :key="m.id" class="card shadow-sm border-0">
+          <div class="card-body">
+            <div class="d-flex justify-content-between gap-2">
+              <div class="d-flex align-items-center gap-2 min-w-0">
+                <div class="avatar">{{ initials(m.name) }}</div>
+                <div class="min-w-0">
+                  <div class="fw-semibold text-truncate">{{ m.name }}</div>
+                  <div class="text-muted small">ID: {{ m.id }}</div>
+                </div>
+              </div>
+
+              <span
+                class="badge rounded-pill align-self-start"
+                :class="m.is_active ? 'text-bg-success' : 'text-bg-secondary'"
+              >
+                {{ m.is_active ? "Active" : "Inactive" }}
+              </span>
+            </div>
+
+            <div class="mt-2 d-grid gap-1 small">
+              <div class="d-flex justify-content-between">
+                <span class="text-muted">Phone</span>
+                <span class="fw-semibold">{{ m.phone || "-" }}</span>
+              </div>
+
+              <div class="d-flex justify-content-between">
+                <span class="text-muted">Role</span>
+                <span class="badge text-bg-light border text-uppercase">
+                  {{ m.role || "member" }}
+                </span>
+              </div>
+
+              <div class="d-flex justify-content-between">
+                <span class="text-muted">Email</span>
+                <span class="text-truncate" style="max-width: 55vw">
+                  {{ m.email || "-" }}
+                </span>
+              </div>
+
+              <div class="d-grid gap-2 mt-2 mobile-actions">
+                <div class="d-flex gap-2 flex-wrap">
+                  <button
+                    class="btn btn-sm"
+                    :class="
+                      m.opening_balance_any
+                        ? 'btn-outline-success'
+                        : 'btn-outline-warning'
+                    "
+                    @click="
+                      m.opening_balance_any
+                        ? viewOpeningBalance(m)
+                        : openOpeningBalance(m)
+                    "
+                  >
+                    <i
+                      class="bi"
+                      :class="m.opening_balance_any ? 'bi-eye' : 'bi-plus-circle'"
+                    ></i>
+                    Opening
+                  </button>
+
+                  <button
+                    class="btn btn-sm"
+                    :class="
+                      m.commitment_active
+                        ? 'btn-outline-success'
+                        : 'btn-outline-warning'
+                    "
+                    @click="
+                      m.commitment_active ? viewCommitment(m) : openCommitment(m)
+                    "
+                  >
+                    <i
+                      class="bi"
+                      :class="m.commitment_active ? 'bi-eye' : 'bi-plus-circle'"
+                    ></i>
+                    Commitment
+                  </button>
+                </div>
+
+                <div class="d-flex gap-2 flex-wrap">
+                  <button
+                    class="btn btn-sm btn-outline-primary"
+                    type="button"
+                    @click="openStatement(m)"
+                  >
+                    <i class="bi bi-file-earmark-text"></i>
+                    Statement
+                  </button>
+
+                  <button
+                    class="btn btn-sm btn-outline-secondary"
+                    @click="openEdit(m)"
+                  >
+                    <i class="bi bi-pencil-square"></i>
+                    Edit
+                  </button>
+                </div>
+              </div>
+
+              <button
+                class="btn btn-sm mt-2"
+                :class="
+                  m.is_active ? 'btn-outline-danger' : 'btn-outline-success'
+                "
+                @click="toggleActive(m)"
+              >
+                <i
+                  class="bi me-1"
+                  :class="m.is_active ? 'bi-person-x' : 'bi-person-check'"
+                ></i>
+                {{ m.is_active ? "Deactivate" : "Activate" }}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card shadow-sm border-0">
+          <div
+            class="card-body d-flex justify-content-between align-items-center"
+          >
+            <small class="text-muted">
+              Page <strong>{{ meta.current_page }}</strong> /
+              <strong>{{ meta.last_page }}</strong>
+            </small>
+
+            <div class="btn-group">
+              <button
+                class="btn btn-outline-secondary btn-sm"
+                :disabled="loading || meta.current_page <= 1"
+                @click="go(meta.current_page - 1)"
+              >
+                <i class="bi bi-chevron-left"></i>
+              </button>
+              <button
+                class="btn btn-outline-secondary btn-sm"
+                :disabled="loading || meta.current_page >= meta.last_page"
+                @click="go(meta.current_page + 1)"
+              >
+                <i class="bi bi-chevron-right"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <MemberModal
       v-if="showCreate"
       title="Add Member"
@@ -269,7 +560,6 @@
       @saved="onSaved"
     />
 
-    <!-- Edit Modal -->
     <MemberModal
       v-if="showEdit"
       title="Edit Member"
@@ -277,16 +567,50 @@
       @close="closeEdit"
       @saved="onSaved"
     />
+
+    <ImportMembersModal
+      v-if="showImport"
+      @close="showImport = false"
+      @imported="onImportCompleted"
+    />
+
+    <OpeningBalanceModal
+      ref="openingBalanceModal"
+      :members="rows"
+      @saved="onOpeningSaved"
+    />
+
+    <CommitmentModal
+      ref="commitmentModal"
+      :members="rows"
+      @saved="onCommitmentSaved"
+    />
+
+    <ViewOpeningBalanceModal ref="viewOpeningBalanceModal" />
+    <ViewCommitmentModal ref="viewCommitmentModal" />
   </div>
 </template>
 
 <script>
 import { listMembers, toggleMemberActive } from "@/services/members";
+
 import MemberModal from "@/components/MemberModal.vue";
+import OpeningBalanceModal from "@/components/OpeningBalanceModal.vue";
+import ViewOpeningBalanceModal from "@/components/ViewOpeningBalanceModal.vue";
+import CommitmentModal from "@/components/CommitmentModal.vue";
+import ViewCommitmentModal from "@/components/ViewCommitmentModal.vue";
+import ImportMembersModal from "@/components/ImportMembersModal.vue";
 
 export default {
   name: "MembersView",
-  components: { MemberModal },
+  components: {
+    MemberModal,
+    OpeningBalanceModal,
+    ViewOpeningBalanceModal,
+    CommitmentModal,
+    ViewCommitmentModal,
+    ImportMembersModal,
+  },
 
   data() {
     return {
@@ -297,28 +621,54 @@ export default {
       page: 1,
 
       rows: [],
-      meta: {
-        current_page: 1,
-        last_page: 1,
-        from: 0,
-        to: 0,
-        total: 0,
-      },
+      meta: { current_page: 1, last_page: 1, from: 0, to: 0, total: 0 },
 
       showCreate: false,
       showEdit: false,
+      showImport: false,
       editing: null,
+
+      _qTimer: null,
+
       openMenuId: null,
     };
   },
 
-  methods: {
-    onDocClick(e) {
-      // close if click is outside any dropdown menu/button area
-      const inMenu = e.target.closest(".dropdown-menu");
-      const inBtn = e.target.closest(".btn");
-      if (!inMenu && !inBtn) this.openMenuId = null;
+  computed: {
+    activeFilterCount() {
+      let n = 0;
+      if (this.filters.q) n++;
+      if (this.filters.role) n++;
+      if (this.filters.is_active !== "") n++;
+      return n;
     },
+  },
+
+  watch: {
+    "filters.q"() {
+      clearTimeout(this._qTimer);
+      this._qTimer = setTimeout(() => {
+        this.page = 1;
+        this.load();
+      }, 350);
+    },
+  },
+
+  methods: {
+    toggleMenu(id) {
+      this.openMenuId = this.openMenuId === id ? null : id;
+    },
+
+    closeMenu() {
+      this.openMenuId = null;
+    },
+
+    onDocClick(e) {
+      const inMenu = e.target.closest(".action-pop");
+      const inBtn = e.target.closest(".action-btn");
+      if (!inMenu && !inBtn) this.closeMenu();
+    },
+
     initials(name) {
       const s = String(name || "").trim();
       if (!s) return "?";
@@ -326,14 +676,58 @@ export default {
       return parts.map((p) => p[0]?.toUpperCase()).join("");
     },
 
+    monthKeyToday() {
+      const t = new Date();
+      const yyyy = t.getFullYear();
+      const mm = String(t.getMonth() + 1).padStart(2, "0");
+      return `${yyyy}-${mm}`;
+    },
+
+    openOpeningBalance(member) {
+      const period = this.monthKeyToday();
+      this.$refs.openingBalanceModal?.openForMember(member, period);
+    },
+
+    viewOpeningBalance(member) {
+      this.$refs.viewOpeningBalanceModal?.open(member);
+    },
+
+    async onOpeningSaved() {
+      await this.load();
+    },
+
+    openCommitment(member) {
+      const startPeriod = this.monthKeyToday();
+      this.$refs.commitmentModal?.openForMember(member, startPeriod);
+    },
+
+    viewCommitment(member) {
+      this.$refs.viewCommitmentModal?.open(member, this.monthKeyToday());
+    },
+
+    async onCommitmentSaved() {
+      await this.load();
+    },
+
+    openStatement(member) {
+      this.$router.push(`/admin/members/${member.id}/financial-statement`);
+    },
+
     async load() {
       this.loading = true;
       this.error = "";
+      this.closeMenu();
 
       try {
-        const res = await listMembers({ ...this.filters, page: this.page });
+        const period = this.monthKeyToday();
 
-        // Laravel paginator: { data, current_page, last_page, from, to, total, ... }
+        const res = await listMembers({
+          ...this.filters,
+          page: this.page,
+          as_of_period: period,
+          period,
+        });
+
         this.rows = Array.isArray(res.data?.data) ? res.data.data : [];
 
         this.meta = {
@@ -350,12 +744,6 @@ export default {
       } finally {
         this.loading = false;
       }
-    },
-    toggleMenu(id) {
-      this.openMenuId = this.openMenuId === id ? null : id;
-    },
-    closeMenu() {
-      this.openMenuId = null;
     },
 
     applyFilters() {
@@ -377,6 +765,10 @@ export default {
 
     openCreate() {
       this.showCreate = true;
+    },
+
+    openImport() {
+      this.showImport = true;
     },
 
     openEdit(m) {
@@ -406,13 +798,20 @@ export default {
       this.closeEdit();
       await this.load();
     },
+
+    async onImportCompleted() {
+      this.showImport = false;
+      await this.load();
+    },
   },
 
   mounted() {
     this.load();
     document.addEventListener("click", this.onDocClick);
   },
+
   beforeUnmount() {
+    clearTimeout(this._qTimer);
     document.removeEventListener("click", this.onDocClick);
   },
 };
@@ -425,12 +824,186 @@ export default {
   border-radius: 14px;
   display: grid;
   place-items: center;
-  font-weight: 700;
+  font-weight: 800;
   background: #f1f5f9;
   color: #0f172a;
   border: 1px solid #e2e8f0;
 }
+
 .min-w-0 {
   min-width: 0;
+}
+
+.wrap-anywhere {
+  display: inline-block;
+  max-width: 100%;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.chip-x {
+  border: 0;
+  background: transparent;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  color: #64748b;
+}
+
+.chip-x:hover {
+  background: rgba(15, 23, 42, 0.06);
+  color: #0f172a;
+}
+
+.action-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 10px;
+  display: inline-grid;
+  place-items: center;
+}
+
+.action-pop {
+  position: absolute;
+  right: 12px;
+  top: calc(100% + 6px);
+  min-width: 210px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  padding: 6px;
+  z-index: 1050;
+}
+
+.action-item {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+}
+
+.action-item:hover {
+  background: rgba(13, 110, 253, 0.08);
+}
+
+.action-item.text-danger:hover {
+  background: rgba(220, 53, 69, 0.08);
+}
+
+.action-item.text-success:hover {
+  background: rgba(25, 135, 84, 0.08);
+}
+
+.action-divider {
+  height: 1px;
+  background: #e5e7eb;
+  margin: 6px 0;
+  border-radius: 999px;
+}
+
+/* Prevent horizontal scroll */
+.members-table-wrap {
+  overflow-x: hidden !important;
+}
+
+.table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+/* Column sizing */
+.member-col {
+  width: 26%;
+}
+
+.phone-col {
+  width: 14%;
+}
+
+.email-col {
+  width: 18%;
+}
+
+.role-col {
+  width: 10%;
+}
+
+.status-col {
+  width: 10%;
+}
+
+.opening-col,
+.commitment-col {
+  width: 10%;
+}
+
+.action-col {
+  width: 60px;
+}
+
+/* Prevent content forcing width */
+.email-cell,
+.min-w-0 {
+  min-width: 0;
+}
+
+.email-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table td,
+.table th {
+  vertical-align: middle;
+  white-space: normal;
+}
+
+/* Better badge wrapping */
+.badge {
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.mobile-actions .btn {
+  flex: 1 1 auto;
+}
+
+/* Tablet responsiveness */
+@media (max-width: 1199px) {
+  .member-col {
+    width: 24%;
+  }
+
+  .email-col {
+    width: 16%;
+  }
+
+  .phone-col {
+    width: 13%;
+  }
 }
 </style>

@@ -6,7 +6,7 @@
           <i class="bi bi-piggy-bank"></i>
         </div>
         <h3 class="fw-bold mb-1">Group Savings</h3>
-        <div class="text-muted">Secure login with OTP</div>
+        <div class="text-muted">Secure login with Email OTP</div>
       </div>
 
       <div class="card shadow-sm border-0">
@@ -14,31 +14,31 @@
           <div class="d-flex justify-content-between align-items-start mb-3">
             <div>
               <div class="fw-bold fs-5">Sign in</div>
-              <div class="text-muted small">Enter your phone number to receive a code</div>
+              <div class="text-muted small">Enter your email to receive a verification code</div>
             </div>
-            
           </div>
 
-          <!-- Phone -->
-          <label class="form-label">Phone number</label>
+          <!-- Email -->
+          <label class="form-label">Email</label>
           <div class="input-group mb-3">
             <span class="input-group-text">
-              <i class="bi bi-phone"></i>
+              <i class="bi bi-envelope"></i>
             </span>
             <input
-              v-model="phone"
+              v-model.trim="email"
               class="form-control"
-              placeholder="0788123456 or 0791123456"
-              inputmode="numeric"
-              autocomplete="tel"
+              placeholder="name@example.com"
+              inputmode="email"
+              autocomplete="email"
+              type="email"
             />
           </div>
 
           <!-- Request OTP -->
-          <button class="btn btn-primary w-100" :disabled="loading || !phone" @click="requestOtp">
+          <button class="btn btn-primary w-100" :disabled="loading || !isValidEmail" @click="requestOtp">
             <span v-if="loading && step==='request'" class="spinner-border spinner-border-sm me-2"></span>
             <i v-else class="bi bi-send me-2"></i>
-            Request OTP
+            Send Code
           </button>
 
           <div v-if="message" class="alert alert-info mt-3 mb-0">
@@ -48,43 +48,48 @@
           <div v-if="error" class="alert alert-danger mt-3 mb-0">
             <i class="bi bi-exclamation-triangle me-2"></i>{{ error }}
           </div>
-          <div v-if="otpRequestd">
-          <hr class="my-4" />
 
-          <!-- OTP -->
-          <div class="d-flex justify-content-between align-items-center mb-2">
-            <label class="form-label mb-0">Verification code</label>
-            <small class="text-muted">6 digits</small>
+          <div v-if="otpRequested">
+            <hr class="my-4" />
+
+            <!-- OTP -->
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <label class="form-label mb-0">Verification code</label>
+              <small class="text-muted">6 digits</small>
+            </div>
+
+            <div class="otp-wrap mb-3">
+              <input
+                ref="otpInput"
+                v-model="code"
+                class="form-control otp-input"
+                placeholder="______"
+                maxlength="6"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+              />
+            </div>
+
+            <!-- Verify -->
+            <button class="btn btn-success w-100" :disabled="loading || code.length !== 6" @click="verifyOtp">
+              <span v-if="loading && step==='verify'" class="spinner-border spinner-border-sm me-2"></span>
+              <i v-else class="bi bi-shield-check me-2"></i>
+              Verify & Login
+            </button>
+
+            <div class="text-muted small mt-3">
+              Didn’t receive the email? Check Spam/Junk, then try again after 1 minute.
+            </div>
           </div>
 
-          <div class="otp-wrap mb-3">
-            <input
-              ref="otpInput"
-              v-model="code"
-              class="form-control otp-input"
-              placeholder="______"
-              maxlength="6"
-              inputmode="numeric"
-              autocomplete="one-time-code"
-            />
-          </div>
-
-          <!-- Verify -->
-          <button class="btn btn-success w-100" :disabled="loading || code.length !== 6" @click="verifyOtp">
-            <span v-if="loading && step==='verify'" class="spinner-border spinner-border-sm me-2"></span>
-            <i v-else class="bi bi-shield-check me-2"></i>
-            Verify & Login
-          </button>
-
-          </div>
-          <div class="text-muted small mt-3">
-            Only registered members can request OTP.
+          <div class="text-muted small mt-3" v-else>
+            Only registered members can request a code.
           </div>
         </div>
       </div>
 
       <div class="text-center text-muted small mt-4">
-        © {{ new Date().getFullYear() }} Group Savings • Powered by OTP
+        © {{ new Date().getFullYear() }} Group Savings • Powered by Email OTP
       </div>
     </div>
   </div>
@@ -97,61 +102,78 @@ import { setSession } from "../services/auth";
 export default {
   data() {
     return {
-      phone: "",
+      email: "",
       code: "",
       loading: false,
       step: "", // request | verify
       message: "",
       error: "",
-      otpRequestd: false,
-      autoSubmiting: false,
+      otpRequested: false,
+      autoSubmitting: false,
     };
   },
+  computed: {
+    isValidEmail() {
+      // simple, practical email check
+      const e = (this.email || "").trim();
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+    },
+  },
   watch: {
-    phone() {
-      this.otpRequestd = false;
-      this.code ="";
-      this.autoSubmiting = false
+    email() {
+      this.otpRequested = false;
+      this.code = "";
+      this.autoSubmitting = false;
+      this.message = "";
+      this.error = "";
     },
     code(newVal) {
-      const digitsOnly =(newVal || "").replace(/\D+/g, "").slice(0,6);
-      if(digitsOnly !== newVal) {
+      const digitsOnly = (newVal || "").replace(/\D+/g, "").slice(0, 6);
+      if (digitsOnly !== newVal) {
         this.code = digitsOnly;
         return;
       }
-      //Auto-submit when exactly 6 digits and OTP section is shown
-      if(
-        this.otpRequestd &&
+
+      // Auto-submit when exactly 6 digits and OTP section is shown
+      if (
+        this.otpRequested &&
         digitsOnly.length === 6 &&
         !this.loading &&
-        !this.autoSubmiting
+        !this.autoSubmitting
       ) {
-        this.autoSubmiting = true;
+        this.autoSubmitting = true;
         this.verifyOtp().finally(() => {
-          this.autoSubmiting = false;
+          this.autoSubmitting = false;
         });
       }
     },
   },
   methods: {
     async requestOtp() {
+      if (!this.isValidEmail) return;
+
       this.loading = true;
       this.step = "request";
       this.message = "";
       this.error = "";
 
       try {
-        const res = await http.post("/auth/otp/request", { phone: this.phone });
-        this.message = res.data.message || "OTP sent. Check your SMS.";
-        this.otpRequestd = true;
-        // Autofocus OTP field
+        const res = await http.post("/auth/otp-sms/request", { email: this.email });
+
+        // Backend responds: "If the email exists, a verification code has been sent."
+        this.message =
+          res.data.message ||
+          "If the email exists, a verification code has been sent.";
+        this.otpRequested = true;
+
         this.$nextTick(() => {
           const el = this.$refs.otpInput;
           if (el) el.focus();
         });
       } catch (e) {
-        this.error = e?.response?.data?.message || "Failed to send OTP.";
-        this.otpRequestd = false;
+        this.error =
+          e?.response?.data?.message || "Failed to send verification code.";
+        this.otpRequested = false;
       } finally {
         this.loading = false;
         this.step = "";
@@ -159,7 +181,7 @@ export default {
     },
 
     async verifyOtp() {
-      if (!this.otpRequestd) return;
+      if (!this.otpRequested) return;
       if (this.loading) return;
       if ((this.code || "").length !== 6) return;
 
@@ -169,17 +191,16 @@ export default {
       this.error = "";
 
       try {
-        const res = await http.post("/auth/otp/verify", {
-          phone: this.phone,
-          login_code: this.code,
-          device_name: "desktop",
+        const res = await http.post("/auth/otp-sms/verify", {
+          email: this.email,
+          code: this.code,
         });
 
         setSession(res.data.token, res.data.user);
-        if (res.data.user.role === "member"){
-          this.$router.push("/me");
-        }else {
 
+        if (res.data.user.role === "member") {
+          this.$router.push("/me");
+        } else {
           this.$router.push("/");
         }
       } catch (e) {

@@ -15,7 +15,7 @@
         </div>
 
         <div class="mb-3">
-          <label class="form-label">Phone (078/079...)</label>
+          <label class="form-label">Phone (25078/25079...)</label>
           <input v-model="form.phone" class="form-control" placeholder="0788123456" />
         </div>
 
@@ -29,7 +29,7 @@
           <select v-model="form.role" class="form-select">
             <option value="member">Member</option>
             <option value="treasurer">Treasurer</option>
-            <option value="chair">Chair</option>
+            <option value="admin">Admin</option>
           </select>
         </div>
 

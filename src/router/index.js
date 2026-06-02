@@ -11,9 +11,15 @@ import AdminBulkContributions from "@/views/admin/AdminBulkContributions.vue";
 const routes = [
   // Guest
   {
+    path: "/login/sms",
+    name: "login-sms",
+    component: () => import("@/views/LoginViewSMS.vue"),
+    meta: { guest: true },
+  },
+  {
     path: "/login",
     name: "login",
-    component: LoginView,
+    component: () => import("@/views/LoginView.vue"),
     meta: { guest: true },
   },
 
@@ -42,6 +48,16 @@ const routes = [
         path: "loans",
         name: "my-loans",
         component: () => import("@/views/me/MyLoans.vue"),
+      },
+      {
+        path: "/me/my-loan-applications",
+        name: "my-loan-applications",
+        component: () => import("@/views/me/MyLoanApplicationsView.vue"),
+      },
+      {
+        path: "/me/withdrawals",
+        name: "my-withdrawals",
+        component: () => import("@/views/me/MyWithdrawalsView.vue"),
       },
       {
         path: "penalties",
@@ -88,9 +104,42 @@ const routes = [
         component: AdminBulkContributions,
       },
       {
-        path: "loans",
+        path: "/admin/loans/import",
+        name: "AdminLoanBulkImport",
+        component: () => import("@/views/admin/AdminLoanBulkImport.vue"),
+        meta: { requiresAuth: true, roles: ["admin", "treasurer"] },
+      },
+      {
+        path: "/admin/loans/repayment-sheet",
+        name: "LoanRepaymentSheet",
+        component: () => import("@/views/admin/LoanRepaymentSheetView.vue"),
+        meta: { requiresAuth: true, roles: ["admin", "treasurer"] },
+      },
+      {
+        path: "/admin/reconciliation",
+        name: "Reconciliation",
+        component: () => import("@/views/admin/ReconciliationView.vue"),
+        meta: { requiresAuth: true, roles: ["admin", "treasurer"] },
+      },
+      {
+        path: "/admin/loans",
         name: "admin-loans",
         component: () => import("@/views/admin/AdminLoansView.vue"),
+      },
+      {
+        path: "/admin/loan-applications-review",
+        name: "loan-applications-review",
+        component: () => import("@/views/admin/LoanApplicationsReviewView.vue"),
+      },
+      {
+        path: "/admin/reports/monthly-matrix",
+        name: "MonthlyMatrixReport",
+        component: () => import("@/views/admin/reports/MonthlyMatrixReportView.vue"),
+      },
+      {
+        path: "/admin/withdrawals",
+        name: "withdrawal-review",
+        component: () => import("@/views/admin/WithdrawalReviewView.vue"),
       },
       {
         path: "penalties",
@@ -107,6 +156,24 @@ const routes = [
         name: "admin-statement",
         component: () => import("@/views/admin/AdminStatementView.vue"),
       },
+      {
+        path: "profit-cycle",
+        name: "admin-profit-cycle",
+        component: () => import("@/views/admin/ProfitCyclesAdmin.vue"),
+      },
+      {
+        path: "/admin/members/:id/financial-statement",
+        name: "MemberFinancialStatement",
+        component: () =>
+          import("@/views/admin/MemberFinancialStatementView.vue"),
+        meta: { requiresAuth: true, roles: ["admin", "treasurer"] },
+      },
+      {
+        path: "/admin/payroll-batches",
+        name: "PayrollBatches",
+        component: () => import("@/views/admin/PayrollBatchesView.vue"),
+        meta: { requiresAuth: true, roles: ["admin", "treasurer"] },
+      },
     ],
   },
 
@@ -115,7 +182,7 @@ const routes = [
     path: "/",
     redirect: () => {
       const user = getUser();
-      if (!user) return "/login";
+      if (!user) return "/login/sms";
       return ["admin", "treasurer"].includes(user.role) ? "/admin" : "/me";
     },
   },
@@ -142,12 +209,12 @@ function getUser() {
 
 router.beforeEach((to) => {
   // Needs auth but not logged in
-  if (to.meta.auth && !isAuthed()) return { path: "/login" };
+  if (to.meta.auth && !isAuthed()) return { path: "/login/sms" };
 
   // Guest route but already logged in
   if (to.meta.guest && isAuthed()) {
     const user = getUser();
-    if (!user) return { path: "/login" };
+    if (!user) return { path: "/login/sms" };
     return ["admin", "treasurer"].includes(user.role)
       ? { path: "/admin" }
       : { path: "/me" };

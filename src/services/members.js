@@ -15,3 +15,16 @@ export function updateMember(id, payload) {
 export function toggleMemberActive(id, isActive) {
   return http.patch(`/members/${id}/toggle-active`, { is_active: isActive });
 }
+export function importMembers(formData) {
+  return http.post("/members/import", formData, {
+    headers: {
+      "Content-Type": "multipart/form-data",
+    },
+  });
+}
+
+export function downloadMembersTemplate() {
+  return http.get("/members/import/template", {
+    responseType: "blob",
+  });
+}

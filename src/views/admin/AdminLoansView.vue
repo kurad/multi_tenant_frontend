@@ -1,14 +1,14 @@
 <template>
-  <div>
+  <div class="admin-loans-view">
     <!-- Header -->
     <div
-      class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3"
+      class="loans-hero d-flex flex-wrap justify-content-between align-items-start gap-2 mb-4"
     >
       <div>
         <h3 class="fw-bold mb-1">Admin Loans</h3>
         <div class="text-muted small">
-          Disburse loans, record repayments (auto-split), create top-ups (new
-          loan), and monitor overdue accounts.
+          Disburse new loans, migrate existing live loans, record repayments,
+          top up installment loans, and monitor risk signals.
         </div>
 
         <div class="mt-2 d-flex flex-wrap gap-2 align-items-center">
@@ -34,13 +34,28 @@
 
       <div class="d-flex flex-wrap gap-2 align-items-end">
         <button
+          class="btn btn-outline-primary btn-sm"
+          @click="openDisburseDrawer"
+          :disabled="!selectedMember || loadingAny"
+        >
+          <i class="bi bi-plus-circle me-1"></i>Disburse New Loan
+        </button>
+
+        <button
+          class="btn btn-outline-warning btn-sm"
+          @click="openMigrateDrawer"
+          :disabled="!selectedMember || loadingAny"
+        >
+          <i class="bi bi-box-arrow-in-down me-1"></i>Migrate Existing Loan
+        </button>
+
+        <button
           class="btn btn-outline-secondary btn-sm"
-          style="height: 31px; margin-top: 22px"
           @click="refreshAll()"
-          :disabled="loadingLoans || insightsLoading"
+          :disabled="loadingAny"
         >
           <i class="bi bi-arrow-repeat me-1"></i
-          >{{ loadingLoans || insightsLoading ? "Loading..." : "Refresh" }}
+          >{{ loadingAny ? "Loading..." : "Refresh" }}
         </button>
       </div>
     </div>
@@ -50,11 +65,18 @@
       <div>{{ error }}</div>
     </div>
 
-    <!-- ✅ INSIGHTS KPI CARDS (from /loans/insights) -->
+    <div
+      v-if="pageSuccess"
+      class="alert alert-success d-flex align-items-start gap-2"
+    >
+      <i class="bi bi-check-circle mt-1"></i>
+      <div>{{ pageSuccess }}</div>
+    </div>
+
+    <!-- Insights -->
     <div class="row g-3 mb-3">
-      <!-- Disbursed total -->
       <div class="col-md-4">
-        <div class="card shadow-sm border-0 kpi h-100">
+        <div class="card shadow-sm border-0 kpi kpi-card kpi-card--amber h-100">
           <div class="card-body">
             <div class="d-flex justify-content-between align-items-start gap-2">
               <div class="min-w-0">
@@ -65,9 +87,7 @@
                   </div>
                   <div class="text-muted fw-semibold">RWF</div>
                 </div>
-                <div class="text-muted small mt-2">
-                  Across all matching loans
-                </div>
+                <div class="text-muted small mt-2">Across matching loans</div>
               </div>
               <div class="kpi-icon bg-light text-success">
                 <i class="bi bi-cash-coin"></i>
@@ -77,9 +97,10 @@
         </div>
       </div>
 
-      <!-- Interest total -->
       <div class="col-md-4">
-        <div class="card shadow-sm border-0 kpi h-100">
+        <div
+          class="card shadow-sm border-0 kpi kpi-card kpi-card--yellow h-100"
+        >
           <div class="card-body">
             <div class="d-flex justify-content-between align-items-start gap-2">
               <div class="min-w-0">
@@ -90,9 +111,7 @@
                   </div>
                   <div class="text-muted fw-semibold">RWF</div>
                 </div>
-                <div class="text-muted small mt-2">
-                  Expected interest across all matching loans
-                </div>
+                <div class="text-muted small mt-2">Expected interest</div>
               </div>
               <div class="kpi-icon bg-light text-warning">
                 <i class="bi bi-percent"></i>
@@ -102,128 +121,22 @@
         </div>
       </div>
 
-      <!-- Outstanding -->
       <div class="col-md-4">
-        <div class="card shadow-sm border-0 kpi h-100">
+        <div class="card shadow-sm border-0 kpi kpi-card kpi-card--blue h-100">
           <div class="card-body">
             <div class="d-flex justify-content-between align-items-start gap-2">
               <div class="min-w-0">
-                <div class="text-muted small">Outstanding Loans</div>
+                <div class="text-muted small">Outstanding active loans</div>
                 <div class="d-flex align-items-baseline gap-2 mt-1">
                   <div class="fs-3 fw-bold lh-1">
                     {{ fmt(insights?.totals?.outstanding_active || 0) }}
                   </div>
                   <div class="text-muted fw-semibold">RWF</div>
                 </div>
-                <div class="text-muted small mt-2">Total outstanding loans</div>
+                <div class="text-muted small mt-2">Current exposure</div>
               </div>
               <div class="kpi-icon bg-light text-primary">
                 <i class="bi bi-bank"></i>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Average installment -->
-      <div class="col-md-4">
-        <div class="card shadow-sm border-0 kpi h-100">
-          <div class="card-body">
-            <div class="d-flex justify-content-between align-items-start gap-2">
-              <div class="min-w-0">
-                <div class="text-muted small">
-                  Avg installment (installment loans)
-                </div>
-                <div class="d-flex align-items-baseline gap-2 mt-1">
-                  <div class="fs-3 fw-bold lh-1">
-                    {{ fmt(insights?.averages?.avg_installment || 0) }}
-                  </div>
-                  <div class="text-muted fw-semibold">RWF</div>
-                </div>
-                <div class="text-muted small mt-2">
-                  Monthly installment average
-                </div>
-              </div>
-              <div class="kpi-icon bg-light text-info">
-                <i class="bi bi-calendar2-week"></i>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Overdue + Due Soon -->
-      <div class="col-md-4">
-        <div class="card shadow-sm border-0 kpi h-100">
-          <div class="card-body">
-            <div class="d-flex justify-content-between align-items-start gap-2">
-              <div class="min-w-0">
-                <div class="text-muted small">Risk signals (active loans)</div>
-                <div class="d-flex flex-wrap gap-2 mt-2">
-                  <span class="badge text-bg-danger">
-                    Overdue: {{ insights?.counts?.overdue || 0 }}
-                  </span>
-                  <span class="badge text-bg-warning">
-                    Due soon: {{ insights?.counts?.due_soon || 0 }}
-                  </span>
-                </div>
-                <div class="text-muted small mt-2">Due soon = next 7 days</div>
-              </div>
-              <div class="kpi-icon bg-light text-danger">
-                <i class="bi bi-exclamation-triangle"></i>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Completion / Default rate -->
-      <div class="col-md-4">
-        <div class="card shadow-sm border-0 kpi h-100">
-          <div class="card-body">
-            <div class="d-flex justify-content-between align-items-start gap-2">
-              <div class="min-w-0">
-                <div class="text-muted small">Outcome rates</div>
-
-                <div class="mt-2">
-                  <div class="d-flex justify-content-between small">
-                    <span class="text-muted">Completion rate: </span>
-                    <span class="fw-semibold"> {{ completionRatePct }}%</span>
-                  </div>
-                  <div class="progress mt-1" style="height: 8px">
-                    <div
-                      class="progress-bar"
-                      role="progressbar"
-                      :style="{ width: completionRatePct + '%' }"
-                      :aria-valuenow="completionRatePct"
-                      aria-valuemin="0"
-                      aria-valuemax="100"
-                    ></div>
-                  </div>
-                </div>
-
-                <div class="mt-2">
-                  <div class="d-flex justify-content-between small">
-                    <span class="text-muted">Default rate: </span>
-                    <span class="fw-semibold text-danger"
-                      > {{ defaultRatePct }}%</span
-                    >
-                  </div>
-                  <div class="progress mt-1" style="height: 8px">
-                    <div
-                      class="progress-bar bg-danger"
-                      role="progressbar"
-                      :style="{ width: defaultRatePct + '%' }"
-                      :aria-valuenow="defaultRatePct"
-                      aria-valuemin="0"
-                      aria-valuemax="100"
-                    ></div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="kpi-icon bg-light text-secondary">
-                <i class="bi bi-graph-up"></i>
               </div>
             </div>
           </div>
@@ -235,12 +148,13 @@
     <div class="card shadow-sm border-0 mb-3">
       <div class="card-body">
         <div class="row g-2 align-items-end">
-          <div class="col-md-4">
+          <div class="col-12 col-md-6 col-lg-4">
             <label class="form-label small text-muted mb-1">Member</label>
             <select
               v-model="filters.user_id"
               class="form-select form-select-sm"
               @change="onMemberFilterChanged"
+              :disabled="loadingLoans || insightsLoading"
             >
               <option value="">All members</option>
               <option v-for="m in members" :key="m.id" :value="m.id">
@@ -248,39 +162,58 @@
               </option>
             </select>
             <div class="form-text" v-if="Number(filters.user_id)">
-              Tip: You can disburse from this selected member.
+              Selected member can be used for disbursement or migration.
             </div>
           </div>
 
-          <div class="col-md-2">
+          <div class="col-12 col-md-6 col-lg-2">
             <label class="form-label small text-muted mb-1">Status</label>
-            <select v-model="filters.status" class="form-select form-select-sm">
+            <select
+              v-model="filters.status"
+              class="form-select form-select-sm"
+              :disabled="loadingLoans || insightsLoading"
+            >
               <option value="">All</option>
-              <option value="pending">pending</option>
-              <option value="approved">approved</option>
-              <option value="active">active</option>
-              <option value="completed">completed</option>
-              <option value="defaulted">defaulted</option>
+              <option value="pending">Pending</option>
+              <option value="approved">Approved</option>
+              <option value="active">Active</option>
+              <option value="completed">Completed</option>
+              <option value="defaulted">Defaulted</option>
             </select>
           </div>
 
-          <div class="col-md-3">
+          <div class="col-12 col-lg-4">
             <label class="form-label small text-muted mb-1">Search</label>
-            <input
-              v-model="filters.q"
-              type="text"
-              class="form-control form-control-sm"
-              placeholder="Name, phone, email, loan id…"
-              @keyup.enter="applyFilters"
-            />
+            <div class="input-group input-group-sm">
+              <span class="input-group-text bg-white"
+                ><i class="bi bi-search"></i
+              ></span>
+              <input
+                v-model.trim="filters.q"
+                type="text"
+                class="form-control"
+                placeholder="Name, phone, email, loan id…"
+                @keyup.enter="applyFilters"
+                :disabled="loadingLoans || insightsLoading"
+              />
+              <button
+                class="btn btn-outline-secondary"
+                type="button"
+                @click="applyFilters"
+                :disabled="loadingLoans || insightsLoading"
+              >
+                Apply
+              </button>
+            </div>
           </div>
 
-          <div class="col-md-1">
+          <div class="col-6 col-md-4 col-lg-1">
             <label class="form-label small text-muted mb-1">Per page</label>
             <select
               v-model.number="filters.per_page"
               class="form-select form-select-sm"
               @change="applyFilters"
+              :disabled="loadingLoans || insightsLoading"
             >
               <option :value="10">10</option>
               <option :value="15">15</option>
@@ -289,27 +222,28 @@
             </select>
           </div>
 
-          <div class="col-md-2 d-flex gap-2">
+          <div class="col-6 col-md-8 col-lg-1 d-grid d-lg-flex gap-2">
             <button
-              class="btn btn-outline-primary btn-sm w-100"
+              class="btn btn-outline-primary btn-sm flex-grow-1"
               @click="applyFilters"
               :disabled="loadingLoans || insightsLoading"
             >
               <i class="bi bi-funnel me-1"></i>Apply
             </button>
             <button
-              class="btn btn-outline-secondary btn-sm"
+              class="btn btn-outline-dark btn-sm"
               @click="resetFilters"
               :disabled="loadingLoans || insightsLoading"
+              title="Reset"
             >
-              <i class="bi bi-x-circle me-1"></i>Reset
+              <i class="bi bi-arrow-counterclockwise"></i>
             </button>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Member Quick Card -->
+    <!-- Member quick card -->
     <div class="card shadow-sm border-0 mb-3" v-if="selectedMember">
       <div
         class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3"
@@ -322,13 +256,17 @@
         </div>
 
         <div class="d-flex flex-wrap gap-2 align-items-center">
-          <span class="badge text-bg-light border">
-            Selected member for disbursement
-          </span>
+          <span class="badge text-bg-light border">Selected member</span>
 
           <button class="btn btn-primary btn-sm" @click="openDisburseDrawer">
-            <i class="bi bi-plus-circle me-1"></i>Disburse to
-            {{ selectedMember.name.split(" ")[0] || "member" }}
+            <i class="bi bi-plus-circle me-1"></i>Disburse New Loan
+          </button>
+
+          <button
+            class="btn btn-outline-warning btn-sm"
+            @click="openMigrateDrawer"
+          >
+            <i class="bi bi-box-arrow-in-down me-1"></i>Migrate Existing Loan
           </button>
         </div>
       </div>
@@ -342,7 +280,7 @@
         <div>
           <strong>Loans</strong>
           <div class="text-muted small">
-            Repay (auto-split) or Top-Up (new loan)
+            Repay, top up, view, and monitor imported vs newly disbursed loans
           </div>
         </div>
 
@@ -358,11 +296,11 @@
             <thead class="table-light sticky-top">
               <tr>
                 <th style="width: 8%">ID</th>
-                <th style="width: 26%">Member</th>
+                <th style="width: 28%">Member</th>
                 <th class="text-end" style="width: 12%">Principal</th>
                 <th class="text-end" style="width: 14%">Outstanding</th>
                 <th style="width: 14%">Due</th>
-                <th style="width: 12%">Status</th>
+                <th style="width: 10%">Status</th>
                 <th class="text-end" style="width: 14%">Actions</th>
               </tr>
             </thead>
@@ -372,7 +310,15 @@
                 <td class="fw-semibold">#{{ l.id }}</td>
 
                 <td>
-                  <div class="fw-semibold">{{ l.user?.name || "—" }}</div>
+                  <div
+                    class="fw-semibold d-flex flex-wrap gap-2 align-items-center"
+                  >
+                    <span>{{ l.user?.name || "—" }}</span>
+                    <span v-if="l.is_migrated" class="badge text-bg-warning"
+                      >Migrated</span
+                    >
+                  </div>
+
                   <div class="small text-muted">
                     {{ l.user?.phone || l.user?.email || "" }}
                   </div>
@@ -417,18 +363,26 @@
                 </td>
 
                 <td>
-                  <span class="badge pill" :class="statusBadge(l.status)">{{
-                    l.status
-                  }}</span>
+                  <span class="badge pill" :class="statusBadge(l.status)">
+                    {{ l.status }}
+                  </span>
                 </td>
 
                 <td class="text-end">
-                  <div class="d-inline-flex gap-2">
+                  <div
+                    class="d-inline-flex gap-2 flex-wrap justify-content-end"
+                  >
+                    <button
+                      class="btn btn-outline-dark btn-sm"
+                      @click="openLoanDetails(l)"
+                    >
+                      <i class="bi bi-eye me-1"></i>View
+                    </button>
+
                     <button
                       class="btn btn-outline-primary btn-sm"
                       @click="openRepay(l)"
                       :disabled="l.status !== 'active'"
-                      title="Record repayment"
                     >
                       <i class="bi bi-box-arrow-in-down-left me-1"></i>Repay
                     </button>
@@ -440,7 +394,6 @@
                         l.status !== 'active' ||
                         (l.repayment_mode || 'once') !== 'installment'
                       "
-                      title="Top-up (creates a new loan)"
                     >
                       <i class="bi bi-plus-square me-1"></i>Top up
                     </button>
@@ -465,13 +418,12 @@
         </div>
       </div>
 
-      <!-- Pagination -->
       <div
         class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-2"
       >
         <div class="small text-muted">
-          Tip: Overpayments during repayment are automatically recorded as
-          contributions.
+          Imported loans should reflect real existing balances, not new cash
+          disbursements.
         </div>
 
         <div class="d-flex gap-2 align-items-center">
@@ -497,7 +449,125 @@
       </div>
     </div>
 
-    <!-- ✅ Disburse Offcanvas Drawer -->
+    <!-- Loan details modal -->
+    <div
+      class="modal fade"
+      id="loanDetailsModal"
+      tabindex="-1"
+      aria-hidden="true"
+    >
+      <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content modal-rounded">
+          <div class="modal-header">
+            <h5 class="modal-title">Loan Details</h5>
+            <button
+              type="button"
+              class="btn-close"
+              data-bs-dismiss="modal"
+            ></button>
+          </div>
+
+          <div class="modal-body" v-if="detailLoan">
+            <div class="d-flex justify-content-between align-items-start gap-2">
+              <div>
+                <div class="fw-semibold">Loan #{{ detailLoan.id }}</div>
+                <div class="text-muted small">
+                  {{ detailLoan.user?.name || "—" }}
+                  <span
+                    v-if="detailLoan.is_migrated"
+                    class="ms-2 badge text-bg-warning"
+                    >Migrated</span
+                  >
+                </div>
+              </div>
+              <span class="badge pill" :class="statusBadge(detailLoan.status)">
+                {{ detailLoan.status }}
+              </span>
+            </div>
+
+            <hr class="my-3" />
+
+            <div class="row g-3">
+              <div class="col-md-4">
+                <div class="text-muted small">Principal</div>
+                <div class="fw-semibold">
+                  {{ fmt(detailLoan.principal) }} RWF
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="text-muted small">Interest</div>
+                <div class="fw-semibold">
+                  {{ fmt(loanInterest(detailLoan)) }} RWF
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="text-muted small">Total payable</div>
+                <div class="fw-semibold">
+                  {{ fmt(detailLoan.total_payable) }} RWF
+                </div>
+              </div>
+
+              <div class="col-md-4">
+                <div class="text-muted small">Outstanding total</div>
+                <div class="fw-semibold text-danger">
+                  {{ fmt(detailLoan.outstanding?.total || 0) }} RWF
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="text-muted small">Outstanding principal</div>
+                <div class="fw-semibold">
+                  {{ fmt(detailLoan.outstanding?.principal || 0) }} RWF
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="text-muted small">Outstanding interest</div>
+                <div class="fw-semibold">
+                  {{ fmt(detailLoan.outstanding?.interest || 0) }} RWF
+                </div>
+              </div>
+
+              <div class="col-md-4">
+                <div class="text-muted small">Issued date</div>
+                <div class="fw-semibold">
+                  {{ niceDate(detailLoan.issued_date) || "—" }}
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="text-muted small">Due date</div>
+                <div class="fw-semibold">
+                  {{ niceDate(detailLoan.due_date) || "—" }}
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="text-muted small">Repayment mode</div>
+                <div class="fw-semibold text-capitalize">
+                  {{ detailLoan.repayment_mode || "once" }}
+                </div>
+              </div>
+            </div>
+
+            <div
+              v-if="detailLoan.is_migrated"
+              class="alert alert-warning mt-3 mb-0"
+            >
+              This loan was migrated as an existing live loan. It should not be
+              interpreted as a fresh disbursement made today.
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button
+              class="btn btn-outline-secondary btn-sm"
+              data-bs-dismiss="modal"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Disburse Drawer -->
     <div
       class="offcanvas offcanvas-end"
       tabindex="-1"
@@ -519,7 +589,6 @@
       </div>
 
       <div class="offcanvas-body">
-        <!-- Step indicator -->
         <div class="d-flex align-items-center gap-2 mb-3">
           <span
             class="badge pill"
@@ -544,7 +613,6 @@
           {{ drawerError }}
         </div>
 
-        <!-- Step 1 -->
         <div v-show="disburseStep === 1">
           <div class="mb-3">
             <label class="form-label small text-muted mb-1"
@@ -557,9 +625,6 @@
               <div class="small text-muted">
                 {{ selectedMember?.phone || selectedMember?.email || "" }}
               </div>
-            </div>
-            <div class="form-text" v-if="!Number(filters.user_id)">
-              Please select a member in the filters first.
             </div>
           </div>
 
@@ -575,55 +640,47 @@
                 class="form-control form-control-sm"
               />
             </div>
+
             <div class="col-6">
               <label class="form-label small text-muted mb-1">Due date</label>
               <input
                 v-model="disburseForm.due_date"
                 type="date"
                 class="form-control form-control-sm"
+                :disabled="disburseForm.repayment_mode === 'installment'"
               />
             </div>
           </div>
+
           <div class="row g-2 mt-2">
-            <div class="col-4">
+            <div class="col-6">
               <label class="form-label small text-muted mb-1"
                 >Interest rate (%)</label
               >
               <input
-                v-model.number="disburseForm.interest_rate"
+                :value="disburseForm.interest_rate"
                 type="number"
-                min="0"
-                step="0.01"
                 class="form-control form-control-sm"
-                placeholder="e.g. 10"
+                readonly
               />
+              <div class="form-text">
+                Auto: 1 year = 5%, 2 years = 6%, 3 years = 9%.
+              </div>
             </div>
 
-            <div class="col-4">
+            <div class="col-6">
               <label class="form-label small text-muted mb-1"
                 >Interest basis</label
               >
-              <select
-                v-model="disburseForm.interest_basis"
-                class="form-select form-select-sm"
-              >
-                <option value="per_year">Per year</option>
-                <option value="per_month">Per month</option>
-                <option value="per_term">Per term</option>
-              </select>
-            </div>
-
-            <div class="col-4">
-              <label class="form-label small text-muted mb-1"
-                >Term months</label
-              >
               <input
-                v-model.number="disburseForm.interest_term_months"
-                type="number"
-                min="1"
+                value="Once-off upfront"
+                type="text"
                 class="form-control form-control-sm"
-                :disabled="disburseForm.interest_basis !== 'per_term'"
+                readonly
               />
+              <div class="form-text">
+                Interest is charged once only, not yearly.
+              </div>
             </div>
           </div>
 
@@ -636,7 +693,7 @@
               class="form-control form-control-sm"
               rows="2"
               placeholder="Why this rate? (optional)"
-            ></textarea>
+            />
           </div>
 
           <div class="row g-2 mt-2">
@@ -655,17 +712,19 @@
 
             <div class="col-6">
               <label class="form-label small text-muted mb-1"
-                >Installments (months)</label
+                >Duration months</label
               >
               <input
                 v-model.number="disburseForm.duration_months"
                 type="number"
                 min="1"
+                max="36"
                 class="form-control form-control-sm"
-                :disabled="disburseForm.repayment_mode !== 'installment'"
               />
+              <div class="form-text">Maximum 36 months.</div>
             </div>
           </div>
+
           <div class="mt-3 d-flex gap-2">
             <button
               class="btn btn-outline-primary btn-sm"
@@ -687,15 +746,8 @@
               <i class="bi bi-arrow-counterclockwise me-1"></i>Reset
             </button>
           </div>
-
-          <div class="small text-muted mt-3">
-            Eligibility will be shown only after clicking
-            <strong>Check eligibility</strong>.
-          </div>
         </div>
 
-        <!-- Step 2 -->
-        <!-- Step 2 -->
         <div v-show="disburseStep === 2">
           <div v-if="!disbursePreview" class="text-muted small">
             No eligibility result yet. Go back and click “Check eligibility”.
@@ -726,7 +778,6 @@
               }}</span>
             </div>
 
-            <!-- ✅ Eligibility numbers -->
             <div class="row g-2 mt-2">
               <div class="col-6">
                 <div class="text-muted">Savings base</div>
@@ -769,29 +820,8 @@
                   RWF
                 </div>
               </div>
-
-              <div class="col-6">
-                <div class="text-muted">Months contributed</div>
-                <div class="fw-semibold">
-                  {{
-                    disbursePreview.data?.eligibility?.months_contributed || 0
-                  }}
-                </div>
-              </div>
-
-              <div class="col-6">
-                <div class="text-muted">Has active loan</div>
-                <div class="fw-semibold">
-                  {{
-                    disbursePreview.data?.eligibility?.has_active_loan
-                      ? "Yes"
-                      : "No"
-                  }}
-                </div>
-              </div>
             </div>
 
-            <!-- ✅ Loan pricing (interest + total payable) -->
             <div class="border rounded-3 p-2 bg-white mt-3">
               <div class="fw-semibold">Pricing Summary</div>
 
@@ -812,32 +842,15 @@
                 </div>
 
                 <div class="col-6">
-                  <div class="text-muted">Repayment mode</div>
-                  <div class="fw-semibold">{{ effectiveRepaymentMode }}</div>
-                </div>
-
-                <div class="col-6">
-                  <div class="text-muted">Duration</div>
+                  <div class="text-muted">Net disbursed</div>
                   <div class="fw-semibold">
-                    {{ effectiveDurationMonths }} month(s)
-                  </div>
-                </div>
-                <div class="col-12" v-if="effectiveMonthlyInstallment > 0">
-                  <div class="text-muted">Monthly installment</div>
-                  <div class="fw-semibold">
-                    {{
-                      fmt(
-                        disbursePreview.data?.pricing?.monthly_installment ||
-                          effectiveMonthlyInstallment,
-                      )
-                    }}
+                    {{ fmt(disbursePreview.data?.pricing?.net_disbursed ?? 0) }}
                     RWF
                   </div>
                 </div>
               </div>
             </div>
 
-            <!-- ✅ Guarantors -->
             <div class="mt-3" v-if="requiresGuarantor">
               <div class="fw-semibold">Guarantors</div>
               <div class="text-muted">
@@ -910,16 +923,6 @@
                     RWF
                   </div>
                 </div>
-
-                <div
-                  v-if="
-                    guarantorPledgedTotal <
-                    Number(disbursePreview.data?.eligibility?.shortfall || 0)
-                  "
-                  class="text-danger small"
-                >
-                  Not enough pledged to cover shortfall.
-                </div>
               </div>
             </div>
           </div>
@@ -945,207 +948,785 @@
               ></span>
               <i v-else class="bi bi-check2-circle me-1"></i>Disburse loan
             </button>
-
-            <div
-              v-else
-              class="small text-danger ms-auto d-flex align-items-center"
-            >
-              <i class="bi bi-x-circle me-1"></i>Cannot disburse: not eligible
-            </div>
           </div>
         </div>
       </div>
 
       <div class="offcanvas-footer border-top p-3 bg-white">
         <div class="small text-muted">
-          Interest rate, limits and rules are computed from system rules.
+          Use this only for new loans that are being issued now.
         </div>
       </div>
     </div>
 
-    <!-- Repay Modal -->
-    <div class="modal fade" id="repayModal" tabindex="-1" aria-hidden="true">
-      <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content modal-rounded">
-          <div class="modal-header">
-            <h5 class="modal-title">Record Repayment</h5>
-            <button
-              type="button"
-              class="btn-close"
-              data-bs-dismiss="modal"
-            ></button>
+    <!-- Simplified Migrate Drawer -->
+    <div
+      class="offcanvas offcanvas-end"
+      tabindex="-1"
+      id="migrateDrawer"
+      aria-labelledby="migrateDrawerLabel"
+    >
+      <div class="offcanvas-header">
+        <div>
+          <h5 class="offcanvas-title" id="migrateDrawerLabel">
+            Migrate Existing Loan
+          </h5>
+          <div class="text-muted small">
+            Import a loan that already existed before this system started
+          </div>
+        </div>
+        <button
+          type="button"
+          class="btn-close"
+          data-bs-dismiss="offcanvas"
+        ></button>
+      </div>
+
+      <div class="offcanvas-body">
+        <div class="alert alert-light border small">
+          <div class="fw-semibold mb-1">Migration guide</div>
+          <div>
+            Use this for a loan that was already live before go-live. Do not use
+            it for a new loan being issued today.
+          </div>
+          <div class="mt-1">
+            Interest is charged once-off upfront based on duration, so
+            outstanding interest will usually be <strong>0</strong>.
+          </div>
+        </div>
+
+        <div v-if="migrationError" class="alert alert-danger py-2">
+          {{ migrationError }}
+        </div>
+        <div v-if="migrationSuccess" class="alert alert-success py-2">
+          {{ migrationSuccess }}
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label small text-muted mb-1"
+            >Member (from filter)</label
+          >
+          <div class="border rounded-3 p-2 bg-light">
+            <div class="fw-semibold">
+              {{ selectedMember?.name || "Select a member in filters" }}
+            </div>
+            <div class="small text-muted">
+              {{ selectedMember?.phone || selectedMember?.email || "" }}
+            </div>
+          </div>
+        </div>
+
+        <div class="border rounded-3 p-3 mb-3">
+          <div class="fw-semibold mb-2">A. Loan setup</div>
+
+          <div class="row g-2">
+            <div class="col-6">
+              <label class="form-label small text-muted mb-1"
+                >Issued date</label
+              >
+              <input
+                v-model="migrationForm.issued_date"
+                type="date"
+                class="form-control form-control-sm"
+              />
+            </div>
+
+            <div class="col-6">
+              <label class="form-label small text-muted mb-1">Due date</label>
+              <input
+                v-model="migrationForm.due_date"
+                type="date"
+                class="form-control form-control-sm"
+              />
+            </div>
           </div>
 
-          <div class="modal-body" v-if="repayLoan">
-            <div v-if="repayError" class="alert alert-danger py-2">
-              {{ repayError }}
+          <div class="row g-2 mt-2">
+            <div class="col-6">
+              <label class="form-label small text-muted mb-1"
+                >Repayment mode</label
+              >
+              <select
+                v-model="migrationForm.repayment_mode"
+                class="form-select form-select-sm"
+              >
+                <option value="once">Once</option>
+                <option value="installment">Installment</option>
+              </select>
             </div>
-            <div v-if="repaySuccess" class="alert alert-success py-2">
-              {{ repaySuccess }}
+
+            <div class="col-6">
+              <label class="form-label small text-muted mb-1"
+                >Duration months</label
+              >
+              <input
+                v-model.number="migrationForm.duration_months"
+                type="number"
+                min="1"
+                max="36"
+                class="form-control form-control-sm"
+              />
+              <div class="form-text">Maximum 36 months.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="border rounded-3 p-3 mb-3">
+          <div class="fw-semibold mb-2">B. Original loan terms</div>
+
+          <div class="row g-2">
+            <div class="col-6">
+              <label class="form-label small text-muted mb-1"
+                >Original principal</label
+              >
+              <input
+                v-model.number="migrationForm.original_principal"
+                type="number"
+                min="0"
+                class="form-control form-control-sm"
+              />
             </div>
 
-            <div class="mb-2">
-              <div class="fw-semibold">
-                Loan #{{ repayLoan.id }} — {{ repayLoan.user?.name }}
-              </div>
+            <div class="col-6">
+              <label class="form-label small text-muted mb-1"
+                >Interest rate (%)</label
+              >
+              <input
+                v-model.number="migrationForm.interest_rate"
+                type="number"
+                min="0"
+                step="0.01"
+                class="form-control form-control-sm"
+              />
+            </div>
+          </div>
 
-              <div v-if="repayLoadingPreview" class="small text-muted mt-1">
-                <span class="spinner-border spinner-border-sm me-2"></span
-                >Loading preview…
-              </div>
-
-              <div v-else-if="repayPreview" class="small text-muted mt-1">
-                <div>
-                  Principal:
-                  <strong>{{ fmt(repayPreview.loan.principal) }}</strong> •
-                  Total payable:
-                  <strong>{{ fmt(repayPreview.loan.total_payable) }}</strong>
-                </div>
-
-                <div class="mt-1">
-                  Outstanding:
-                  <strong class="text-dark">{{
-                    fmt(repayPreview.outstanding.total)
-                  }}</strong>
-                  RWF
-                  <span class="text-muted">
-                    (P: {{ fmt(repayPreview.outstanding.principal) }}, I:
-                    {{ fmt(repayPreview.outstanding.interest) }})
-                  </span>
-                </div>
-
-                <div class="mt-2 p-2 rounded-3 bg-light border">
-                  <div
-                    class="d-flex justify-content-between align-items-center"
-                  >
-                    <div class="fw-semibold">
-                      {{
-                        repayPreview.loan.repayment_mode === "installment"
-                          ? "Next installment"
-                          : "Due date"
-                      }}
-                    </div>
-
-                    <span class="badge text-bg-light border">
-                      Due:
-                      <strong class="ms-1">{{
-                        repayPreview.display_due_date || "—"
-                      }}</strong>
-                    </span>
-                  </div>
-
-                  <div v-if="repayPreview.next_installment" class="mt-2">
-                    <div class="d-flex justify-content-between">
-                      <div class="text-muted">
-                        Installment #{{
-                          repayPreview.next_installment.installment_no
-                        }}
-                      </div>
-                      <div class="fw-semibold">
-                        {{ fmt(repayPreview.next_installment.amount_due) }} RWF
-                      </div>
-                    </div>
-
-                    <div class="d-flex justify-content-between mt-1">
-                      <div class="text-muted">Paid so far</div>
-                      <div class="fw-semibold">
-                        {{ fmt(repayPreview.next_installment.paid_amount) }} RWF
-                      </div>
-                    </div>
-
-                    <div class="d-flex justify-content-between mt-1">
-                      <div class="text-muted">
-                        Remaining for this installment
-                      </div>
-                      <div class="fw-semibold text-danger">
-                        {{ fmt(repayPreview.next_installment.remaining) }} RWF
-                      </div>
-                    </div>
-                  </div>
-
-                  <div v-else class="mt-2 text-muted">
-                    This loan is not in installment mode (or no unpaid
-                    installments found).
-                  </div>
-                </div>
-              </div>
-
-              <div v-else class="small text-muted mt-1">
-                Principal: <strong>{{ fmt(repayLoan.principal) }}</strong> •
-                Total payable:
-                <strong>{{ fmt(repayLoan.total_payable) }}</strong> • Due:
-                <strong>{{ niceDate(repayLoan.due_date) || "—" }}</strong>
+          <div class="row g-2 mt-2">
+            <div class="col-6">
+              <label class="form-label small text-muted mb-1"
+                >Interest basis</label
+              >
+              <input
+                value="Once-off upfront"
+                type="text"
+                class="form-control form-control-sm"
+                readonly
+              />
+              <div class="form-text">
+                Migration uses the same once-off interest rule as new loans.
               </div>
             </div>
 
+            <div class="col-6">
+              <label class="form-label small text-muted mb-1"
+                >Interest rate (%)</label
+              >
+              <input
+                :value="migrationForm.interest_rate"
+                type="number"
+                class="form-control form-control-sm"
+                readonly
+              />
+              <div class="form-text">
+                Auto: 1 year = 5%, 2 years = 6%, 3 years = 9%.
+              </div>
+            </div>
+          </div>
+
+          <div class="row g-2 mt-2">
+            <div class="col-6">
+              <label class="form-label small text-muted mb-1"
+                >Original interest</label
+              >
+              <input
+                :value="fmtInput(autoOriginalInterest)"
+                type="number"
+                class="form-control form-control-sm"
+                readonly
+              />
+              <div class="form-text">
+                Calculated automatically from the principal and rate.
+              </div>
+            </div>
+
+            <div class="col-6">
+              <label class="form-label small text-muted mb-1"
+                >Original total payable</label
+              >
+              <input
+                :value="fmtInput(autoOriginalTotalPayable)"
+                type="number"
+                class="form-control form-control-sm"
+                readonly
+              />
+            </div>
+          </div>
+        </div>
+
+        <div class="border rounded-3 p-3 mb-3">
+          <div class="fw-semibold mb-2">C. Interest handling</div>
+
+          <div class="form-check">
+            <input
+              class="form-check-input"
+              type="checkbox"
+              id="interestUpfront"
+              v-model="migrationForm.interest_deducted_upfront"
+            />
+            <label class="form-check-label" for="interestUpfront">
+              Interest was deducted upfront when the loan was issued
+            </label>
+          </div>
+
+          <div class="small text-muted mt-2">
+            For your group, this is usually true. When checked, outstanding
+            interest is treated as 0.
+          </div>
+        </div>
+
+        <div class="border rounded-3 p-3 mb-3">
+          <div class="fw-semibold mb-2">D. Migration position</div>
+
+          <div v-if="migrationForm.repayment_mode === 'installment'">
             <div class="row g-2">
               <div class="col-6">
                 <label class="form-label small text-muted mb-1"
-                  >Amount (RWF)</label
+                  >Monthly installment</label
                 >
                 <input
-                  v-model.number="repayForm.amount"
+                  v-model.number="migrationForm.monthly_installment"
                   type="number"
                   min="0"
                   class="form-control form-control-sm"
                 />
               </div>
+
               <div class="col-6">
                 <label class="form-label small text-muted mb-1"
-                  >Paid date</label
+                  >Paid installments count</label
                 >
                 <input
-                  v-model="repayForm.paid_date"
-                  type="date"
+                  v-model.number="migrationForm.paid_installments_count"
+                  type="number"
+                  min="0"
                   class="form-control form-control-sm"
-                  :max="toYmd(new Date())"
                 />
               </div>
             </div>
 
-            <div v-if="repayResult" class="mt-3 small">
-              <div class="border rounded-3 p-2 bg-light">
-                <div class="fw-semibold">Result</div>
-                <div class="text-muted">{{ repayResult.message }}</div>
+            <div class="row g-2 mt-2">
+              <div class="col-6">
+                <label class="form-label small text-muted mb-1"
+                  >Remaining installments</label
+                >
+                <input
+                  :value="remainingInstallmentsCount"
+                  type="number"
+                  class="form-control form-control-sm"
+                  readonly
+                />
+              </div>
 
-                <div class="mt-2" v-if="repayResult.repayment">
-                  <div>
-                    Repayment recorded:
-                    <strong>{{ fmt(repayResult.repayment.amount) }}</strong> RWF
-                  </div>
-                  <div class="text-muted">
-                    Interest:
-                    <strong>{{
-                      fmt(repayResult.repayment.interest_component)
-                    }}</strong>
-                    • Principal:
-                    <strong>{{
-                      fmt(repayResult.repayment.principal_component)
-                    }}</strong>
-                  </div>
-                </div>
-
-                <div class="mt-2" v-if="repayResult.extra_contribution">
-                  <div class="text-success fw-semibold">
-                    Extra saved as contribution:
-                    {{ fmt(repayResult.extra_contribution.amount) }} RWF
-                  </div>
-                </div>
-
-                <div class="mt-2">
-                  New outstanding:
-                  <strong>{{
-                    fmt(repayResult.loan?.outstanding_balance || 0)
-                  }}</strong>
-                  RWF
-                </div>
+              <div class="col-6">
+                <label class="form-label small text-muted mb-1"
+                  >Opening outstanding total (optional override)</label
+                >
+                <input
+                  v-model.number="migrationForm.opening_outstanding_total"
+                  type="number"
+                  min="0"
+                  class="form-control form-control-sm"
+                  placeholder="Leave blank to auto-calculate"
+                />
               </div>
             </div>
 
-            <div class="small text-muted mt-3">
-              Note: If repayment exceeds outstanding, extra is saved as
-              contribution automatically.
+            <div class="small text-muted mt-2">
+              The system will create only the remaining installments, starting
+              from the next unpaid installment.
             </div>
+          </div>
+
+          <div v-else>
+            <div class="row g-2">
+              <div class="col-6">
+                <label class="form-label small text-muted mb-1"
+                  >Opening outstanding total</label
+                >
+                <input
+                  v-model.number="migrationForm.opening_outstanding_total"
+                  type="number"
+                  min="0"
+                  class="form-control form-control-sm"
+                />
+              </div>
+            </div>
+
+            <div class="small text-muted mt-2">
+              For one-time loans, enter the current outstanding amount.
+            </div>
+          </div>
+        </div>
+
+        <div class="border rounded-3 p-3 mb-3 bg-light small">
+          <div class="fw-semibold mb-2">Live calculation</div>
+          <div>
+            Original interest:
+            <strong>{{ fmt(autoOriginalInterest) }}</strong> RWF
+          </div>
+          <div>
+            Original total payable:
+            <strong>{{ fmt(autoOriginalTotalPayable) }}</strong> RWF
+          </div>
+
+          <template v-if="migrationForm.repayment_mode === 'installment'">
+            <div>
+              Paid installments:
+              <strong>{{ migrationForm.paid_installments_count || 0 }}</strong>
+            </div>
+            <div>
+              Remaining installments:
+              <strong>{{ remainingInstallmentsCount }}</strong>
+            </div>
+            <div>
+              Monthly installment:
+              <strong>{{ fmt(migrationForm.monthly_installment || 0) }}</strong>
+              RWF
+            </div>
+          </template>
+
+          <div>
+            Already paid principal:
+            <strong>{{ fmt(autoAlreadyPaidPrincipal) }}</strong> RWF
+          </div>
+          <div>
+            Already paid interest:
+            <strong>{{ fmt(autoAlreadyPaidInterest) }}</strong> RWF
+          </div>
+          <div>
+            Already paid total:
+            <strong>{{ fmt(autoAlreadyPaidTotal) }}</strong> RWF
+          </div>
+          <div>
+            Outstanding principal:
+            <strong>{{ fmt(autoOutstandingPrincipal) }}</strong> RWF
+          </div>
+          <div>
+            Outstanding interest:
+            <strong>{{ fmt(autoOutstandingInterest) }}</strong> RWF
+          </div>
+          <div>
+            Outstanding total:
+            <strong>{{ fmt(autoOutstandingTotal) }}</strong> RWF
+          </div>
+        </div>
+
+        <div class="border rounded-3 p-3 mb-3">
+          <div class="fw-semibold mb-2">E. Notes</div>
+
+          <div class="mt-2">
+            <label class="form-label small text-muted mb-1"
+              >Migration reference</label
+            >
+            <input
+              v-model="migrationForm.migration_reference"
+              type="text"
+              class="form-control form-control-sm"
+              placeholder="e.g. opening-balance-001"
+            />
+          </div>
+
+          <div class="mt-2">
+            <label class="form-label small text-muted mb-1">Notes</label>
+            <textarea
+              v-model="migrationForm.migration_notes"
+              class="form-control form-control-sm"
+              rows="3"
+              placeholder="Imported from paper ledger / previous records..."
+            />
+          </div>
+        </div>
+
+        <div class="mt-3 d-flex gap-2">
+          <button
+            class="btn btn-outline-primary btn-sm"
+            @click="previewMigration"
+            :disabled="migrationPreviewLoading || !canPreviewMigration"
+          >
+            <span
+              v-if="migrationPreviewLoading"
+              class="spinner-border spinner-border-sm me-2"
+            ></span>
+            <i v-else class="bi bi-eye me-1"></i>Preview
+          </button>
+
+          <button
+            class="btn btn-outline-secondary btn-sm"
+            @click="resetMigrationDraft()"
+            :disabled="migrationPreviewLoading || migrating"
+          >
+            <i class="bi bi-arrow-counterclockwise me-1"></i>Reset
+          </button>
+        </div>
+
+        <div
+          v-if="migrationPreview"
+          class="border rounded-3 bg-light p-3 mt-3 small"
+        >
+          <div class="fw-semibold">Migration Preview</div>
+
+          <div class="row g-2 mt-1">
+            <div class="col-4">
+              <div class="text-muted">Original total</div>
+              <div class="fw-semibold">
+                {{ fmt(migrationPreview.original?.total_payable || 0) }} RWF
+              </div>
+            </div>
+
+            <div class="col-4">
+              <div class="text-muted">Already paid</div>
+              <div class="fw-semibold">
+                {{ fmt(migrationPreview.historical_paid?.total || 0) }} RWF
+              </div>
+            </div>
+
+            <div class="col-4">
+              <div class="text-muted">Outstanding total</div>
+              <div class="fw-semibold text-danger">
+                {{ fmt(migrationPreview.opening_outstanding?.total || 0) }} RWF
+              </div>
+            </div>
+
+            <div class="col-6">
+              <div class="text-muted">Status if imported</div>
+              <div class="fw-semibold text-capitalize">
+                {{ migrationPreview.status_if_imported || "—" }}
+              </div>
+            </div>
+
+            <div class="col-6">
+              <div class="text-muted">Balanced</div>
+              <div
+                class="fw-semibold"
+                :class="
+                  migrationPreview.is_balanced ? 'text-success' : 'text-danger'
+                "
+              >
+                {{ migrationPreview.is_balanced ? "Yes" : "No" }}
+              </div>
+            </div>
+          </div>
+
+          <div class="row g-2 mt-2" v-if="migrationPreview?.installment_plan">
+            <div class="col-3">
+              <div class="text-muted">Duration</div>
+              <div class="fw-semibold">
+                {{ migrationPreview.installment_plan.duration_months }}
+              </div>
+            </div>
+
+            <div class="col-3">
+              <div class="text-muted">Paid installments</div>
+              <div class="fw-semibold">
+                {{ migrationPreview.installment_plan.paid_installments_count }}
+              </div>
+            </div>
+
+            <div class="col-3">
+              <div class="text-muted">Remaining installments</div>
+              <div class="fw-semibold">
+                {{
+                  migrationPreview.installment_plan.remaining_installments_count
+                }}
+              </div>
+            </div>
+
+            <div class="col-3">
+              <div class="text-muted">Monthly installment</div>
+              <div class="fw-semibold">
+                {{ fmt(migrationPreview.installment_plan.monthly_installment) }}
+                RWF
+              </div>
+            </div>
+          </div>
+
+          <div
+            v-if="!migrationPreview.is_balanced"
+            class="alert alert-warning mt-3 mb-0 py-2"
+          >
+            The imported totals do not balance. Please review the figures before
+            importing.
+          </div>
+        </div>
+      </div>
+
+      <div
+        class="offcanvas-footer border-top p-3 bg-white d-flex justify-content-between align-items-center gap-2"
+      >
+        <div class="small text-muted">
+          Use migration only for loans that already existed before this system
+          started.
+        </div>
+
+        <button
+          class="btn btn-warning btn-sm"
+          @click="submitMigration"
+          :disabled="migrating || !canSubmitMigration"
+        >
+          <span
+            v-if="migrating"
+            class="spinner-border spinner-border-sm me-2"
+          ></span>
+          <i v-else class="bi bi-box-arrow-in-down me-1"></i>Import Loan
+        </button>
+      </div>
+    </div>
+
+    <!-- Repay Modal -->
+    <div class="modal fade" id="repayModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content modal-rounded">
+          <div class="modal-header">
+            <div>
+              <h5 class="modal-title">Record Repayment</h5>
+              <div class="text-muted small" v-if="repayLoan">
+                Loan #{{ repayLoan.id }} — {{ repayLoan.user?.name || "—" }}
+              </div>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" />
+          </div>
+
+          <div class="modal-body" v-if="repayLoan">
+            <div v-if="repayError" class="alert alert-danger py-2">
+              <i class="bi bi-exclamation-triangle me-1"></i>{{ repayError }}
+            </div>
+
+            <div v-if="repaySuccess" class="alert alert-success py-2">
+              <i class="bi bi-check-circle me-1"></i>{{ repaySuccess }}
+            </div>
+
+            <div v-if="repayLoadingPreview" class="text-muted small py-3">
+              <span class="spinner-border spinner-border-sm me-2"></span>
+              Loading repayment preview…
+            </div>
+
+            <template v-else>
+              <!-- Summary -->
+              <div class="row g-2 mb-3">
+                <div class="col-md-4">
+                  <div class="border rounded-3 p-3 h-100 bg-light">
+                    <div class="text-muted small">Principal</div>
+                    <div class="fw-bold fs-5">
+                      {{ fmt(repayPrincipal) }} RWF
+                    </div>
+                  </div>
+                </div>
+
+                <div class="col-md-4">
+                  <div class="border rounded-3 p-3 h-100 bg-light">
+                    <div class="text-muted small">Total payable</div>
+                    <div class="fw-bold fs-5">
+                      {{ fmt(repayTotalPayable) }} RWF
+                    </div>
+                  </div>
+                </div>
+
+                <div class="col-md-4">
+                  <div class="border rounded-3 p-3 h-100 bg-light">
+                    <div class="text-muted small">Outstanding balance</div>
+                    <div class="fw-bold fs-5 text-danger">
+                      {{ fmt(repayOutstandingTotal) }} RWF
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Paid date -->
+              <div class="row g-2 mb-3">
+                <div class="col-md-6">
+                  <label class="form-label small text-muted mb-1"
+                    >Paid date</label
+                  >
+                  <input
+                    v-model="repayForm.paid_date"
+                    type="date"
+                    class="form-control form-control-sm"
+                    :max="toYmd(new Date())"
+                  />
+                </div>
+              </div>
+
+              <!-- Installment repayment options -->
+              <div v-if="isInstallmentRepayLoan">
+                <label class="form-label small text-muted mb-1">
+                  Choose repayment option
+                </label>
+
+                <div
+                  v-if="repayOptions.length"
+                  class="d-flex flex-column gap-2"
+                >
+                  <label
+                    v-for="option in repayOptions"
+                    :key="option.key"
+                    class="border rounded-3 p-3 repay-option"
+                    :class="{
+                      selected:
+                        String(repayForm.selected_option) ===
+                        String(option.key),
+                    }"
+                  >
+                    <div class="d-flex gap-2 align-items-start">
+                      <input
+                        class="form-check-input mt-1"
+                        type="radio"
+                        :value="option.key"
+                        v-model="repayForm.selected_option"
+                        @change="applyRepayOption(option)"
+                      />
+
+                      <div class="flex-grow-1">
+                        <div
+                          class="d-flex flex-wrap justify-content-between gap-2"
+                        >
+                          <div class="fw-semibold">{{ option.label }}</div>
+                          <div class="fw-bold">
+                            {{ fmt(option.amount) }} RWF
+                          </div>
+                        </div>
+
+                        <div
+                          class="small text-muted mt-1"
+                          v-if="option.description"
+                        >
+                          {{ option.description }}
+                        </div>
+                      </div>
+                    </div>
+                  </label>
+                </div>
+
+                <div v-else class="alert alert-warning py-2 small">
+                  No valid installment repayment option was found. Please
+                  refresh or check the loan installment schedule.
+                </div>
+
+                <div class="mt-3">
+                  <label class="form-label small text-muted mb-1">
+                    Amount to be recorded
+                  </label>
+                  <input
+                    :value="fmtInput(repayForm.amount)"
+                    type="number"
+                    class="form-control form-control-sm"
+                    readonly
+                  />
+                </div>
+              </div>
+
+              <!-- Once loan repayment -->
+              <div v-else>
+                <label class="form-label small text-muted mb-1"
+                  >Repayment action</label
+                >
+
+                <div class="d-flex flex-column gap-2">
+                  <label
+                    class="border rounded-3 p-3 repay-option"
+                    :class="{ selected: repayForm.repay_action === 'full' }"
+                  >
+                    <div class="d-flex gap-2 align-items-start">
+                      <input
+                        class="form-check-input mt-1"
+                        type="radio"
+                        value="full"
+                        v-model="repayForm.repay_action"
+                        @change="setFullRepaymentAmount"
+                      />
+                      <div class="flex-grow-1">
+                        <div class="d-flex justify-content-between gap-2">
+                          <div class="fw-semibold">Fully repay loan</div>
+                          <div class="fw-bold">
+                            {{ fmt(repayOutstandingTotal) }} RWF
+                          </div>
+                        </div>
+                        <div class="small text-muted mt-1">
+                          Close the remaining outstanding balance.
+                        </div>
+                      </div>
+                    </div>
+                  </label>
+
+                  <label
+                    class="border rounded-3 p-3 repay-option"
+                    :class="{ selected: repayForm.repay_action === 'custom' }"
+                  >
+                    <div class="d-flex gap-2 align-items-start">
+                      <input
+                        class="form-check-input mt-1"
+                        type="radio"
+                        value="custom"
+                        v-model="repayForm.repay_action"
+                        @change="repayForm.amount = ''"
+                      />
+                      <div class="flex-grow-1">
+                        <div class="fw-semibold">Repay a specific amount</div>
+                        <div class="small text-muted mt-1">
+                          Amount must not exceed the outstanding balance.
+                        </div>
+                      </div>
+                    </div>
+                  </label>
+                </div>
+
+                <div class="mt-3" v-if="repayForm.repay_action === 'custom'">
+                  <label class="form-label small text-muted mb-1"
+                    >Amount (RWF)</label
+                  >
+                  <input
+                    v-model.number="repayForm.amount"
+                    type="number"
+                    min="0"
+                    :max="repayOutstandingTotal"
+                    step="1"
+                    class="form-control form-control-sm"
+                  />
+                </div>
+              </div>
+
+              <div
+                v-if="repayValidationMessage"
+                class="alert alert-warning py-2 mt-3 small"
+              >
+                <i class="bi bi-exclamation-triangle me-1"></i>
+                {{ repayValidationMessage }}
+              </div>
+
+              <div v-if="repayResult" class="mt-3 small">
+                <div class="border rounded-3 p-2 bg-light">
+                  <div class="fw-semibold">Result</div>
+                  <div class="text-muted">{{ repayResult.message }}</div>
+
+                  <div class="mt-2" v-if="repayResult.repayment">
+                    <div>
+                      Repayment recorded:
+                      <strong>{{ fmt(repayResult.repayment.amount) }}</strong>
+                      RWF
+                    </div>
+                    <div class="text-muted">
+                      Interest:
+                      <strong>{{
+                        fmt(repayResult.repayment.interest_component)
+                      }}</strong>
+                      • Principal:
+                      <strong>{{
+                        fmt(repayResult.repayment.principal_component)
+                      }}</strong>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </template>
           </div>
 
           <div class="modal-footer">
@@ -1156,15 +1737,17 @@
             >
               Close
             </button>
+
             <button
               class="btn btn-primary btn-sm"
               @click="submitRepay"
-              :disabled="repaying || !repayLoan"
+              :disabled="repaying || !repayLoan || !canSubmitRepay"
             >
               <span
                 v-if="repaying"
                 class="spinner-border spinner-border-sm me-2"
               ></span>
+              <i v-else class="bi bi-check2-circle me-1"></i>
               Save Repayment
             </button>
           </div>
@@ -1172,142 +1755,7 @@
       </div>
     </div>
 
-    <!-- Top-Up Modal -->
-    <div class="modal fade" id="topUpModal" tabindex="-1" aria-hidden="true">
-      <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content modal-rounded">
-          <div class="modal-header">
-            <h5 class="modal-title">Top-Up Loan (New Loan)</h5>
-            <button
-              type="button"
-              class="btn-close"
-              data-bs-dismiss="modal"
-            ></button>
-          </div>
-
-          <div class="modal-body" v-if="topUpLoan">
-            <div v-if="topUpError" class="alert alert-danger py-2">
-              {{ topUpError }}
-            </div>
-            <div v-if="topUpSuccess" class="alert alert-success py-2">
-              {{ topUpSuccess }}
-            </div>
-
-            <div class="mb-2">
-              <div class="fw-semibold">
-                Base Loan #{{ topUpLoan.id }} — {{ topUpLoan.user?.name }}
-              </div>
-              <div class="small text-muted">
-                Outstanding:
-                <strong>{{ fmt(outstandingOf(topUpLoan)) }}</strong> • Due:
-                <strong>{{ niceDate(topUpLoan.due_date) || "—" }}</strong>
-              </div>
-            </div>
-
-            <div
-              v-if="topUpPreview"
-              class="border rounded-3 p-2 bg-light small"
-            >
-              <div class="fw-semibold">Eligibility Preview</div>
-
-              <div class="text-muted mt-1" v-if="topUpPreview.allowed">
-                Eligible for top-up.
-              </div>
-              <div class="text-danger mt-1" v-else>
-                Not eligible: {{ topUpPreview.reason || "—" }}
-              </div>
-
-              <div class="row g-2 mt-2">
-                <div class="col-6">
-                  <div class="text-muted">Installments paid</div>
-                  <div class="fw-semibold">
-                    {{
-                      Number(topUpPreview?.data?.loan?.installments_paid || 0)
-                    }}
-                    /
-                    {{
-                      Number(
-                        topUpPreview?.data?.rules
-                          ?.min_installments_before_top_up || 0,
-                      )
-                    }}
-                  </div>
-                </div>
-                <div class="col-6">
-                  <div class="text-muted">Headroom (max top-up)</div>
-                  <div class="fw-semibold">
-                    {{ fmt(topUpPreview?.data?.eligibility?.headroom || 0) }}
-                    RWF
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="row g-2 mt-3">
-              <div class="col-6">
-                <label class="form-label small text-muted mb-1"
-                  >Top-up amount (RWF)</label
-                >
-                <input
-                  v-model.number="topUpForm.amount"
-                  type="number"
-                  min="0"
-                  class="form-control form-control-sm"
-                  :max="
-                    Number(topUpPreview?.data?.eligibility?.headroom || 0) ||
-                    null
-                  "
-                />
-                <div class="small text-muted mt-1" v-if="topUpPreview">
-                  Max:
-                  <strong>{{
-                    fmt(topUpPreview?.data?.eligibility?.headroom || 0)
-                  }}</strong>
-                  RWF
-                </div>
-              </div>
-
-              <div class="col-6">
-                <label class="form-label small text-muted mb-1"
-                  >New loan due date</label
-                >
-                <input
-                  v-model="topUpForm.due_date"
-                  type="date"
-                  class="form-control form-control-sm"
-                />
-              </div>
-            </div>
-
-            <div class="small text-muted mt-3">
-              Top-up creates a <strong>new loan</strong> and is limited by
-              contribution-based headroom.
-            </div>
-          </div>
-
-          <div class="modal-footer">
-            <button
-              class="btn btn-outline-secondary btn-sm"
-              data-bs-dismiss="modal"
-              :disabled="topUpping"
-            >
-              Close
-            </button>
-            <button
-              class="btn btn-success btn-sm"
-              @click="submitTopUp"
-              :disabled="topUpping || !topUpLoan || !topUpPreview?.allowed"
-            >
-              <span
-                v-if="topUpping"
-                class="spinner-border spinner-border-sm me-2"
-              ></span>
-              Create Top-Up Loan
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+    <TopUpModal ref="topUpModal" @created="onTopUpModalCreated" />
   </div>
 </template>
 
@@ -1317,14 +1765,19 @@ import { memberService } from "@/services/memberService";
 import { loanService } from "@/services/loanService";
 import { formatService } from "@/services/formatService";
 import { uiService } from "@/services/uiService";
+import TopUpModal from "@/components/loans/TopUpModal.vue";
 
 export default {
+  name: "AdminLoans",
+  components: { TopUpModal },
+
   data() {
     const today = new Date();
 
     return {
       me: getUser(),
       error: "",
+      pageSuccess: "",
 
       members: [],
       loadingMembers: false,
@@ -1342,15 +1795,14 @@ export default {
       loadingLoans: false,
 
       insightsLoading: false,
-      insights: null,
-
-      filters: {
-        user_id: "",
-        status: "",
-        q: "",
-        per_page: 15,
-        page: 1,
+      insights: {
+        totals: {},
+        averages: {},
+        counts: {},
+        rates: {},
       },
+
+      filters: { user_id: "", status: "", q: "", per_page: 15, page: 1 },
 
       // Disburse
       disburseStep: 1,
@@ -1359,12 +1811,42 @@ export default {
       disbursePreview: null,
       disbursing: false,
       guarantors: [{ user_id: "", amount: "" }],
-
       disburseForm: {
         principal: "",
         due_date: formatService.ymd(today),
+        interest_rate: 5,
+        interest_basis: "flat_upfront",
+        interest_term_months: null,
+        rate_notes: "",
         repayment_mode: "once",
-        duration_months: 1,
+        duration_months: 12,
+      },
+
+      // Migration
+      migrationError: "",
+      migrationSuccess: "",
+      migrationPreview: null,
+      migrationPreviewLoading: false,
+      migrating: false,
+      migrationForm: {
+        issued_date: formatService.ymd(today),
+        due_date: formatService.ymd(today),
+        repayment_mode: "once",
+        duration_months: 12,
+
+        original_principal: "",
+        interest_rate: 5,
+        interest_basis: "flat_upfront",
+        interest_term_months: null,
+
+        interest_deducted_upfront: true,
+
+        monthly_installment: "",
+        paid_installments_count: 0,
+        opening_outstanding_total: "",
+
+        migration_reference: "",
+        migration_notes: "",
       },
 
       // Repay
@@ -1376,29 +1858,14 @@ export default {
       repayForm: {
         amount: "",
         paid_date: formatService.ymd(today),
+        repay_action: "full",
+        selected_option: "",
       },
       repayPreview: null,
       repayLoadingPreview: false,
 
-      // Top-up
-      topUpLoan: null,
-      topUpPreview: null,
-      topUpping: false,
-      topUpLoadingPreview: false,
-      topUpError: "",
-      topUpSuccess: "",
-      interest_rate: "", // number
-      interest_basis: "per_year", // per_month | per_year | per_term
-      interest_term_months: 3, // required if per_term
-      rate_notes: "", // optional
-      topUpForm: {
-        amount: "",
-        due_date: formatService.ymd(today),
-        interest_rate: "",
-        interest_basis: "per_year",
-        interest_term_months: 3,
-        rate_notes: "",
-      },
+      // Details
+      detailLoan: null,
     };
   },
 
@@ -1410,10 +1877,136 @@ export default {
         this.insightsLoading ||
         this.disbursing ||
         this.repaying ||
-        this.topUpping ||
-        this.topUpLoadingPreview ||
-        this.eligibilityLoading
+        this.eligibilityLoading ||
+        this.migrationPreviewLoading ||
+        this.migrating
       );
+    },
+    isInstallmentRepayLoan() {
+      const mode =
+        this.repayPreview?.loan?.repayment_mode ||
+        this.repayLoan?.repayment_mode ||
+        "once";
+
+      return mode === "installment";
+    },
+
+    repayPrincipal() {
+      return Number(
+        this.repayPreview?.loan?.principal ?? this.repayLoan?.principal ?? 0,
+      );
+    },
+
+    repayTotalPayable() {
+      return Number(
+        this.repayPreview?.loan?.total_payable ??
+          this.repayLoan?.total_payable ??
+          0,
+      );
+    },
+
+    repayOutstandingTotal() {
+      return Number(
+        this.repayPreview?.outstanding?.total ??
+          this.repayPreview?.loan?.outstanding_balance ??
+          this.repayLoan?.outstanding?.total ??
+          this.repayLoan?.outstanding_balance ??
+          0,
+      );
+    },
+
+    repayOptions() {
+      if (!this.isInstallmentRepayLoan) return [];
+
+      /**
+       * Preferred backend shape:
+       * repayPreview.repayment_options = [
+       *   { key, label, amount, description }
+       * ]
+       */
+      const fromBackend =
+        this.repayPreview?.repayment_options ||
+        this.repayPreview?.allowed_repayment_options ||
+        [];
+
+      if (Array.isArray(fromBackend) && fromBackend.length) {
+        return fromBackend
+          .map((o, index) => ({
+            key: o.key || o.value || `option-${index}`,
+            label: o.label || `Pay ${index + 1} installment(s)`,
+            amount: Number(o.amount || 0),
+            description: o.description || "",
+          }))
+          .filter((o) => o.amount > 0);
+      }
+
+      /**
+       * Fallback using list endpoint data.
+       * This gives at least:
+       * - next installment
+       * - full settlement
+       *
+       * For multiple installment options, backend preview should return
+       * repayment_options because the UI needs the full remaining schedule.
+       */
+      const options = [];
+      const next = this.repayLoan?.installments_meta?.next || null;
+      const nextAmount = Number(next?.remaining || next?.amount_due || 0);
+      const outstanding = Number(this.repayOutstandingTotal || 0);
+
+      if (nextAmount > 0 && nextAmount < outstanding) {
+        options.push({
+          key: "next",
+          label: `Pay next installment #${next.installment_no || ""}`,
+          amount: nextAmount,
+          description: next?.due_date
+            ? `Due date: ${this.niceDate(next.due_date)}`
+            : "",
+        });
+      }
+
+      if (outstanding > 0) {
+        options.push({
+          key: "full",
+          label: "Fully repay loan",
+          amount: outstanding,
+          description: "Close all remaining installments.",
+        });
+      }
+
+      return options;
+    },
+
+    repayValidationMessage() {
+      const amount = Number(this.repayForm.amount || 0);
+      const outstanding = Number(this.repayOutstandingTotal || 0);
+
+      if (!this.repayLoan) return "";
+      if (!this.repayForm.paid_date) return "Repayment date is required.";
+      if (amount <= 0) return "Choose or enter a repayment amount.";
+
+      if (amount > outstanding) {
+        return `Amount exceeds outstanding balance of ${this.fmt(
+          outstanding,
+        )} RWF. Extra amount is not allowed.`;
+      }
+
+      if (this.isInstallmentRepayLoan) {
+        const valid = this.repayOptions.some(
+          (o) => Math.abs(Number(o.amount) - amount) <= 0.0001,
+        );
+
+        if (!valid) {
+          return "Invalid installment amount. Choose one of the allowed installment repayment options.";
+        }
+      }
+
+      return "";
+    },
+
+    canSubmitRepay() {
+      if (this.repaying || !this.repayLoan?.id) return false;
+      return !this.repayValidationMessage;
     },
 
     selectedMember() {
@@ -1446,17 +2039,18 @@ export default {
     },
 
     canCheckEligibility() {
-      if (!Number(this.filters.user_id || 0)) return false;
-      if (Number(this.disburseForm.principal || 0) <= 0) return false;
-      if (!this.disburseForm.due_date) return false;
+      const userId = Number(this.filters.user_id || 0);
+      const principal = Number(this.disburseForm.principal || 0);
+      const duration = Number(this.disburseForm.duration_months || 0);
 
-      if (Number(this.disburseForm.interest_rate || 0) <= 0) return false;
-      if (!this.disburseForm.interest_basis) return false;
+      if (!userId || principal <= 0) return false;
+      if (!duration || duration <= 0 || duration > 36) return false;
       if (
-        this.disburseForm.interest_basis === "per_term" &&
-        Number(this.disburseForm.interest_term_months || 0) <= 0
+        (this.disburseForm.repayment_mode || "once") === "once" &&
+        !this.disburseForm.due_date
       )
         return false;
+      if (Number(this.disburseForm.interest_rate || 0) <= 0) return false;
 
       return true;
     },
@@ -1464,17 +2058,7 @@ export default {
     canSubmitDisburse() {
       if (this.disbursing) return false;
       if (!this.disbursePreview?.allowed) return false;
-      if (!Number(this.filters.user_id || 0)) return false;
-      if (Number(this.disburseForm.principal || 0) <= 0) return false;
-      if (!this.disburseForm.due_date) return false;
-
-      if (Number(this.disburseForm.interest_rate || 0) <= 0) return false;
-      if (!this.disburseForm.interest_basis) return false;
-      if (
-        this.disburseForm.interest_basis === "per_term" &&
-        Number(this.disburseForm.interest_term_months || 0) <= 0
-      )
-        return false;
+      if (!this.canCheckEligibility) return false;
 
       if (this.requiresGuarantor) {
         const need = Number(
@@ -1482,91 +2066,324 @@ export default {
         );
         if (this.guarantorPledgedTotal < need) return false;
       }
+
       return true;
     },
 
-    effectiveRepaymentMode() {
-      return this.disburseForm.repayment_mode || "once";
+    autoOriginalInterest() {
+      const principal = Number(this.migrationForm.original_principal || 0);
+      const rate = Number(this.migrationForm.interest_rate || 0);
+
+      if (principal <= 0 || rate <= 0) return 0;
+
+      return Math.round(principal * (rate / 100) * 100) / 100;
     },
 
-    effectiveDurationMonths() {
-      if (this.effectiveRepaymentMode !== "installment") return 1;
-      return Math.max(1, Number(this.disburseForm.duration_months || 1));
+    autoOriginalTotalPayable() {
+      return (
+        Math.round(
+          (Number(this.migrationForm.original_principal || 0) +
+            this.autoOriginalInterest) *
+            100,
+        ) / 100
+      );
     },
 
-    effectiveMonthlyInstallment() {
-      if (this.effectiveRepaymentMode !== "installment") return 0;
+    remainingInstallmentsCount() {
+      if (this.migrationForm.repayment_mode !== "installment") return 0;
 
-      const principal = Number(this.disburseForm.principal || 0);
-      const rate = Number(this.disburseForm.interest_rate || 0);
-      const basis = this.disburseForm.interest_basis || "per_year";
-      const durationMonths = this.effectiveDurationMonths;
-      const termMonths = Number(this.disburseForm.interest_term_months || 1);
+      const duration = Math.max(
+        1,
+        Number(this.migrationForm.duration_months || 1),
+      );
+      const paid = Math.max(
+        0,
+        Number(this.migrationForm.paid_installments_count || 0),
+      );
 
-      if (principal <= 0 || rate <= 0 || durationMonths <= 0) return 0;
+      return Math.max(0, duration - paid);
+    },
 
-      // Compute interest same as backend computeInterest()
-      let interest = 0;
-
-      if (basis === "per_month") {
-        interest = principal * (rate / 100) * durationMonths;
-      } else if (basis === "per_year") {
-        const monthlyRate = rate / 12;
-        interest = principal * (monthlyRate / 100) * durationMonths;
-      } else if (basis === "per_term") {
-        const t = termMonths > 0 ? termMonths : 1;
-        const terms = durationMonths / t; // proration policy
-        interest = principal * (rate / 100) * terms;
-      } else {
-        const monthlyRate = rate / 12;
-        interest = principal * (monthlyRate / 100) * durationMonths;
+    autoOutstandingInterest() {
+      if (this.migrationForm.interest_deducted_upfront) {
+        return 0;
       }
 
-      interest = Math.round(interest * 100) / 100;
+      const explicit = Number(
+        this.migrationForm.opening_outstanding_total || 0,
+      );
+      if (explicit > 0) {
+        const principalPart = Math.min(
+          explicit,
+          Number(this.migrationForm.original_principal || 0),
+        );
+        return Math.max(0, Math.round((explicit - principalPart) * 100) / 100);
+      }
 
-      const total = principal + interest;
-      return Math.round((total / durationMonths) * 100) / 100;
-    },
-    completionRatePct() {
-      const n = Number(this.insights?.rates?.completion_rate_pct ?? 0);
-      if (!Number.isFinite(n)) return 0;
-      return Math.max(0, Math.min(100, Math.round(n)));
+      return this.migrationForm.repayment_mode === "installment"
+        ? 0
+        : this.autoOriginalInterest;
     },
 
-    defaultRatePct() {
-      const n = Number(this.insights?.rates?.default_rate_pct ?? 0);
-      if (!Number.isFinite(n)) return 0;
-      return Math.max(0, Math.min(100, Math.round(n)));
+    autoOutstandingTotal() {
+      if (this.migrationForm.repayment_mode === "installment") {
+        const manual = Number(
+          this.migrationForm.opening_outstanding_total || 0,
+        );
+        if (manual > 0) return Math.round(manual * 100) / 100;
+
+        const monthly = Number(this.migrationForm.monthly_installment || 0);
+        return (
+          Math.round(this.remainingInstallmentsCount * monthly * 100) / 100
+        );
+      }
+
+      const manual = Number(this.migrationForm.opening_outstanding_total || 0);
+      if (manual > 0) return Math.round(manual * 100) / 100;
+
+      return this.autoOriginalTotalPayable;
+    },
+
+    autoAlreadyPaidTotal() {
+      return Math.max(
+        0,
+        Math.round(
+          (this.autoOriginalTotalPayable - this.autoOutstandingTotal) * 100,
+        ) / 100,
+      );
+    },
+
+    autoOutstandingPrincipal() {
+      return Math.min(
+        Number(this.migrationForm.original_principal || 0),
+        this.autoOutstandingTotal,
+      );
+    },
+
+    autoAlreadyPaidPrincipal() {
+      return Math.max(
+        0,
+        Math.round(
+          (Number(this.migrationForm.original_principal || 0) -
+            this.autoOutstandingPrincipal) *
+            100,
+        ) / 100,
+      );
+    },
+
+    autoAlreadyPaidInterest() {
+      return Math.max(
+        0,
+        Math.round(
+          (this.autoOriginalInterest - this.autoOutstandingInterest) * 100,
+        ) / 100,
+      );
+    },
+
+    canPreviewMigration() {
+      if (!Number(this.filters.user_id || 0)) return false;
+      if (!this.migrationForm.issued_date) return false;
+      if (!this.migrationForm.due_date) return false;
+
+      const duration = Number(this.migrationForm.duration_months || 0);
+      const principal = Number(this.migrationForm.original_principal || 0);
+
+      if (duration <= 0 || duration > 36) return false;
+      if (principal <= 0) return false;
+      if (Number(this.migrationForm.interest_rate || 0) <= 0) return false;
+
+      if (this.migrationForm.repayment_mode === "installment") {
+        if (Number(this.migrationForm.monthly_installment || 0) <= 0)
+          return false;
+        if (Number(this.migrationForm.paid_installments_count || 0) < 0)
+          return false;
+        if (
+          Number(this.migrationForm.paid_installments_count || 0) >
+          Number(this.migrationForm.duration_months || 0)
+        ) {
+          return false;
+        }
+      }
+
+      return true;
+    },
+
+    canSubmitMigration() {
+      return (
+        !!Number(this.filters.user_id || 0) &&
+        !!this.migrationPreview &&
+        !!this.migrationPreview.is_balanced &&
+        !this.migrating
+      );
+    },
+  },
+
+  watch: {
+    "disburseForm.duration_months"() {
+      this.syncDisburseRateFromDuration();
+      this.disbursePreview = null;
+    },
+
+    "disburseForm.principal"() {
+      this.disbursePreview = null;
+    },
+
+    "disburseForm.repayment_mode"() {
+      this.syncDisburseRateFromDuration();
+      this.disbursePreview = null;
+    },
+
+    "migrationForm.duration_months"() {
+      this.syncMigrationRateFromDuration();
+      this.migrationPreview = null;
+    },
+
+    "migrationForm.original_principal"() {
+      this.migrationPreview = null;
+    },
+
+    "migrationForm.monthly_installment"() {
+      this.migrationPreview = null;
+    },
+
+    "migrationForm.paid_installments_count"() {
+      this.migrationPreview = null;
+    },
+
+    "migrationForm.opening_outstanding_total"() {
+      this.migrationPreview = null;
     },
   },
 
   methods: {
-    // --- UI helpers (delegated) ---
     showModal(id) {
       uiService.showModal(id);
     },
+    applyRepayOption(option) {
+  this.repayForm.amount = Number(option?.amount || 0);
+},
 
-    // --- formatting (delegated) ---
+setFullRepaymentAmount() {
+  this.repayForm.amount = Number(this.repayOutstandingTotal || 0);
+},
+
+resetRepayForm() {
+  this.repayError = "";
+  this.repaySuccess = "";
+  this.repayResult = null;
+  this.repayPreview = null;
+
+  this.repayForm = {
+    amount: "",
+    paid_date: this.toYmd(new Date()),
+    repay_action: "full",
+    selected_option: "",
+  };
+},
+
+selectDefaultRepayOption() {
+  if (this.isInstallmentRepayLoan) {
+    const first = this.repayOptions[0] || null;
+
+    if (first) {
+      this.repayForm.selected_option = first.key;
+      this.repayForm.amount = Number(first.amount || 0);
+    }
+
+    return;
+  }
+
+  this.repayForm.repay_action = "full";
+  this.repayForm.amount = Number(this.repayOutstandingTotal || 0);
+},
+
+    rateForDuration(months) {
+      const duration = Number(months || 0);
+
+      if (duration <= 0) return "";
+      if (duration <= 12) return 5;
+      if (duration <= 24) return 6;
+      if (duration <= 36) return 9;
+
+      return "";
+    },
+
+    syncDisburseRateFromDuration() {
+      const duration = Number(this.disburseForm.duration_months || 0);
+
+      if (duration > 36) {
+        this.disburseForm.interest_rate = "";
+        this.drawerError = "Maximum loan duration is 36 months.";
+        return;
+      }
+
+      this.drawerError = "";
+      this.disburseForm.interest_rate = this.rateForDuration(duration);
+      this.disburseForm.interest_basis = "flat_upfront";
+      this.disburseForm.interest_term_months = null;
+    },
+
+    syncMigrationRateFromDuration() {
+      const duration = Number(this.migrationForm.duration_months || 0);
+
+      if (duration > 36) {
+        this.migrationForm.interest_rate = "";
+        this.migrationError = "Maximum loan duration is 36 months.";
+        return;
+      }
+
+      this.migrationError = "";
+      this.migrationForm.interest_rate = this.rateForDuration(duration);
+      this.migrationForm.interest_basis = "flat_upfront";
+      this.migrationForm.interest_term_months = null;
+    },
+
+    openTopUp(loan) {
+      this.$refs.topUpModal?.open(loan);
+    },
+
+    async onTopUpModalCreated() {
+      await this.refreshAll(this.meta.current_page || 1);
+    },
+
     fmt(n) {
       return formatService.money(n);
     },
+
+    fmtInput(n) {
+      return Number(n || 0);
+    },
+
     toYmd(d) {
       return formatService.ymd(d);
     },
+
     niceDate(dt) {
       return formatService.niceDate(dt);
     },
+
     statusBadge(status) {
       return formatService.statusBadge(status);
     },
+
     isOverdue(loan) {
       return formatService.isOverdue(loan);
     },
 
     outstandingOf(loan) {
-      const o = Number(loan?.outstanding?.total ?? 0);
-      if (o > 0) return o;
-      return Number(loan?.total_payable ?? 0);
+      if (loan?.outstanding_balance != null)
+        return Number(loan.outstanding_balance) || 0;
+      if (loan?.outstanding?.total != null)
+        return Number(loan.outstanding.total) || 0;
+      return Number(loan?.total_payable ?? 0) || 0;
+    },
+
+    loanInterest(loan) {
+      const explicit = Number(loan?.interest_amount ?? 0);
+      if (explicit > 0) return explicit;
+      const total = Number(loan?.total_payable || 0);
+      const principal = Number(loan?.principal || 0);
+      return Math.max(0, total - principal);
     },
 
     filteredByQ(list) {
@@ -1585,15 +2402,15 @@ export default {
         ]
           .filter(Boolean)
           .map((x) => String(x).toLowerCase());
+
         return parts.some((p) => p.includes(q));
       });
     },
 
-    // --- data loaders (service-based) ---
     async loadMembers() {
       this.loadingMembers = true;
       try {
-        this.members = await memberService.listForSelect(200);
+        this.members = await memberService.listForSelect();
       } catch {
         this.members = [];
       } finally {
@@ -1604,13 +2421,22 @@ export default {
     async loadInsights() {
       this.insightsLoading = true;
       try {
-        const params = {
+        const allowed = new Set(["active", "completed", "defaulted"]);
+        const status = allowed.has(String(this.filters.status || ""))
+          ? this.filters.status
+          : undefined;
+
+        this.insights = await loanService.insights({
           user_id: this.filters.user_id || undefined,
-          status: this.filters.status || undefined,
-        };
-        this.insights = await loanService.insights(params);
+          status,
+        });
       } catch {
-        this.insights = null;
+        this.insights = {
+          totals: {},
+          averages: {},
+          counts: {},
+          rates: {},
+        };
       } finally {
         this.insightsLoading = false;
       }
@@ -1618,19 +2444,19 @@ export default {
 
     async loadLoans(page = null) {
       this.error = "";
+      this.pageSuccess = "";
       this.loadingLoans = true;
 
       try {
         if (page != null) this.filters.page = page;
 
-        const params = {
+        const { meta, loans } = await loanService.list({
           user_id: this.filters.user_id || undefined,
           status: this.filters.status || undefined,
           per_page: this.filters.per_page || 15,
           page: this.filters.page || 1,
-        };
+        });
 
-        const { meta, loans } = await loanService.list(params);
         this.meta = meta;
         this.loans = loans;
       } catch (e) {
@@ -1651,8 +2477,11 @@ export default {
     },
 
     async resetFilters() {
+      this.error = "";
+      this.pageSuccess = "";
       this.filters = { user_id: "", status: "", q: "", per_page: 15, page: 1 };
       this.resetDisburseDraft();
+      this.resetMigrationDraft();
       await this.refreshAll(1);
     },
 
@@ -1662,12 +2491,20 @@ export default {
     },
 
     async onMemberFilterChanged() {
+      this.error = "";
+      this.pageSuccess = "";
       this.resetDisburseDraft(true);
+      this.resetMigrationDraft();
       this.filters.page = 1;
       await this.refreshAll(1);
     },
 
-    // --- Disburse drawer ---
+    openLoanDetails(loan) {
+      this.detailLoan = loan;
+      this.showModal("loanDetailsModal");
+    },
+
+    // Disburse
     openDisburseDrawer() {
       this.drawerError = "";
       if (!Number(this.filters.user_id || 0)) {
@@ -1679,7 +2516,6 @@ export default {
       this.disbursePreview = null;
       this.eligibilityLoading = false;
       this.guarantors = [{ user_id: "", amount: "" }];
-
       uiService.showOffcanvas("disburseDrawer");
     },
 
@@ -1696,13 +2532,18 @@ export default {
 
       if (!keepPrincipal) this.disburseForm.principal = "";
       this.disburseForm.due_date = this.toYmd(new Date());
+      this.disburseForm.interest_rate = 5;
+      this.disburseForm.interest_basis = "flat_upfront";
+      this.disburseForm.interest_term_months = null;
+      this.disburseForm.rate_notes = "";
       this.disburseForm.repayment_mode = "once";
-      this.disburseForm.duration_months = 1;
+      this.disburseForm.duration_months = 12;
     },
 
     addGuarantor() {
       this.guarantors.push({ user_id: "", amount: "" });
     },
+
     removeGuarantor(idx) {
       if (this.guarantors.length <= 1) return;
       this.guarantors.splice(idx, 1);
@@ -1712,40 +2553,33 @@ export default {
       this.drawerError = "";
       this.disbursePreview = null;
 
-      const userId = Number(this.filters.user_id || 0);
-      const principal = Number(this.disburseForm.principal || 0);
+      if (!this.canCheckEligibility) {
+        this.drawerError = "Please fill the required fields first.";
+        return;
+      }
 
-      if (!userId)
-        return (this.drawerError = "Select a member in filters first.");
-      if (principal <= 0)
-        return (this.drawerError = "Principal must be greater than 0.");
-
+      const repaymentMode = this.disburseForm.repayment_mode || "once";
       this.eligibilityLoading = true;
+
       try {
-        this.disbursePreview = await loanService.eligibility({
-          user_id: userId,
-          principal,
+        this.disbursePreview = await loanService.disbursePreview({
+          user_id: Number(this.filters.user_id || 0),
+          principal: Number(this.disburseForm.principal || 0),
           interest_rate: Number(this.disburseForm.interest_rate || 0),
-          interest_basis: this.disburseForm.interest_basis,
-          interest_term_months:
-            this.disburseForm.interest_basis === "per_term"
-              ? Number(this.disburseForm.interest_term_months || 1)
-              : null,
-          repayment_mode: this.disburseForm.repayment_mode,
-          duration_months:
-            this.disburseForm.repayment_mode === "installment"
-              ? Number(this.disburseForm.duration_months || 1)
-              : null,
+          interest_basis: "flat_upfront",
+          interest_term_months: null,
+          repayment_mode: repaymentMode,
+          duration_months: Number(this.disburseForm.duration_months || 1),
+          due_date:
+            repaymentMode === "once" ? this.disburseForm.due_date : null,
         });
 
-        if (!this.guarantors?.length)
-          this.guarantors = [{ user_id: "", amount: "" }];
         this.disburseStep = 2;
       } catch (e) {
         this.disbursePreview = {
           allowed: false,
           reason:
-            e?.response?.data?.message || "Failed to load eligibility preview.",
+            e?.response?.data?.message || "Failed to load disburse preview.",
           data: {},
         };
         this.disburseStep = 2;
@@ -1762,27 +2596,21 @@ export default {
         return;
       }
 
-      const userId = Number(this.filters.user_id || 0);
-
+      const repaymentMode = this.disburseForm.repayment_mode || "once";
       this.disbursing = true;
-      try {
-        await loanService.disburse({
-          user_id: userId,
-          principal: Number(this.disburseForm.principal),
-          due_date: this.disburseForm.due_date,
-          repayment_mode: this.disburseForm.repayment_mode || "once",
-          duration_months:
-            this.disburseForm.repayment_mode === "installment"
-              ? Number(this.disburseForm.duration_months || 1)
-              : null,
-          interest_rate: Number(this.disburseForm.interest_rate || 0),
-          interest_basis: this.disburseForm.interest_basis,
-          interest_term_months:
-            this.disburseForm.interest_basis === "per_term"
-              ? Number(this.disburseForm.interest_term_months || 1)
-              : null,
-          rate_notes: (this.disburseForm.rate_notes || "").trim() || null,
 
+      try {
+        const result = await loanService.disburse({
+          user_id: Number(this.filters.user_id || 0),
+          principal: Number(this.disburseForm.principal),
+          due_date:
+            repaymentMode === "once" ? this.disburseForm.due_date : null,
+          repayment_mode: repaymentMode,
+          duration_months: Number(this.disburseForm.duration_months || 1),
+          interest_rate: Number(this.disburseForm.interest_rate || 0),
+          interest_basis: "flat_upfront",
+          interest_term_months: null,
+          rate_notes: (this.disburseForm.rate_notes || "").trim() || null,
           guarantors: this.requiresGuarantor
             ? this.guarantors
                 .filter((g) => Number(g.user_id) && Number(g.amount) > 0)
@@ -1793,6 +2621,7 @@ export default {
             : [],
         });
 
+        this.pageSuccess = result?.message || "Loan disbursed successfully.";
         this.closeDisburseDrawer();
         this.resetDisburseDraft();
         await this.refreshAll(this.meta.current_page || 1);
@@ -1804,187 +2633,411 @@ export default {
       }
     },
 
-    // --- Repay ---
-    async openRepay(loan) {
-      this.repayLoan = loan;
-      this.repayError = "";
-      this.repaySuccess = "";
-      this.repayResult = null;
-      this.repayPreview = null;
+    // Migration
+    openMigrateDrawer() {
+      this.migrationError = "";
+      this.migrationSuccess = "";
+      this.migrationPreview = null;
 
-      this.repayForm.amount = "";
-      this.repayForm.paid_date = this.toYmd(new Date());
-
-      this.repayLoadingPreview = true;
-      try {
-        this.repayPreview = await loanService.repayPreview(loan.id);
-      } catch (e) {
-        this.repayPreview = null;
-        this.repayError =
-          e?.response?.data?.message || "Failed to load repayment preview.";
-      } finally {
-        this.repayLoadingPreview = false;
+      if (!Number(this.filters.user_id || 0)) {
+        this.migrationError = "Please select a member in filters first.";
+        return;
       }
 
-      if (this.repayPreview?.next_installment?.remaining) {
-        this.repayForm.amount = this.repayPreview.next_installment.remaining;
-      }
-
-      this.showModal("repayModal");
+      uiService.showOffcanvas("migrateDrawer");
     },
+
+    resetMigrationDraft({ keepMessages = false } = {}) {
+      if (!keepMessages) {
+        this.migrationError = "";
+        this.migrationSuccess = "";
+      }
+
+      this.migrationPreview = null;
+
+      this.migrationForm = {
+        issued_date: formatService.ymd(new Date()),
+        due_date: formatService.ymd(new Date()),
+        repayment_mode: "once",
+        duration_months: 12,
+
+        original_principal: "",
+        interest_rate: 5,
+        interest_basis: "flat_upfront",
+        interest_term_months: null,
+
+        interest_deducted_upfront: true,
+
+        monthly_installment: "",
+        paid_installments_count: 0,
+        opening_outstanding_total: "",
+
+        migration_reference: "",
+        migration_notes: "",
+      };
+    },
+
+    cleanedMigrationPayload() {
+      const repaymentMode = this.migrationForm.repayment_mode || "once";
+      const payload = {
+        issued_date: this.migrationForm.issued_date || null,
+        due_date: this.migrationForm.due_date || null,
+        repayment_mode: repaymentMode,
+        duration_months: Number(this.migrationForm.duration_months || 1),
+
+        original_principal: Number(this.migrationForm.original_principal || 0),
+        original_interest_amount: this.autoOriginalInterest,
+        original_total_payable: this.autoOriginalTotalPayable,
+
+        interest_rate: Number(this.migrationForm.interest_rate || 0),
+        interest_basis: "flat_upfront",
+        interest_term_months: null,
+
+        migration_reference:
+          (this.migrationForm.migration_reference || "").trim() || null,
+        migration_notes:
+          (this.migrationForm.migration_notes || "").trim() || null,
+      };
+
+      if (repaymentMode === "installment") {
+        payload.monthly_installment = Number(
+          this.migrationForm.monthly_installment || 0,
+        );
+        payload.paid_installments_count = Number(
+          this.migrationForm.paid_installments_count || 0,
+        );
+        payload.already_paid_interest = this.autoOriginalInterest;
+        payload.outstanding_interest = 0;
+
+        if (Number(this.migrationForm.opening_outstanding_total || 0) > 0) {
+          payload.opening_outstanding_total = Number(
+            this.migrationForm.opening_outstanding_total || 0,
+          );
+        }
+      } else {
+        payload.already_paid_principal = this.autoAlreadyPaidPrincipal;
+        payload.already_paid_interest = this.autoAlreadyPaidInterest;
+        payload.already_paid_total = this.autoAlreadyPaidTotal;
+        payload.outstanding_principal = this.autoOutstandingPrincipal;
+        payload.outstanding_interest = this.autoOutstandingInterest;
+
+        if (Number(this.migrationForm.opening_outstanding_total || 0) > 0) {
+          payload.opening_outstanding_total = Number(
+            this.migrationForm.opening_outstanding_total || 0,
+          );
+        }
+      }
+
+      return payload;
+    },
+
+    async previewMigration() {
+      this.migrationError = "";
+      this.migrationSuccess = "";
+      this.migrationPreview = null;
+
+      if (!this.canPreviewMigration) {
+        this.migrationError =
+          "Please fill the required migration fields first.";
+        return;
+      }
+
+      this.migrationPreviewLoading = true;
+      try {
+        this.migrationPreview = await loanService.migrationPreview({
+          member_id: Number(this.filters.user_id || 0),
+          ...this.cleanedMigrationPayload(),
+        });
+      } catch (e) {
+        this.migrationError =
+          e?.response?.data?.message || "Failed to preview migration.";
+      } finally {
+        this.migrationPreviewLoading = false;
+      }
+    },
+
+    async submitMigration() {
+      this.migrationError = "";
+      this.migrationSuccess = "";
+
+      if (!this.canSubmitMigration) {
+        this.migrationError =
+          "Preview and balanced figures are required before import.";
+        return;
+      }
+
+      this.migrating = true;
+      try {
+        const result = await loanService.migrateLoan({
+          member_id: Number(this.filters.user_id || 0),
+          ...this.cleanedMigrationPayload(),
+        });
+
+        this.pageSuccess = result?.message || "Loan imported successfully.";
+        this.migrationSuccess = this.pageSuccess;
+
+        uiService.hideOffcanvas("migrateDrawer");
+        this.resetMigrationDraft({ keepMessages: true });
+        await this.refreshAll(this.meta.current_page || 1);
+      } catch (e) {
+        this.migrationError =
+          e?.response?.data?.message || "Failed to import loan.";
+      } finally {
+        this.migrating = false;
+      }
+    },
+
+    // Repay
+    async openRepay(loan) {
+  this.repayLoan = loan;
+  this.resetRepayForm();
+
+  this.repayLoadingPreview = true;
+
+  try {
+    this.repayPreview = await loanService.repayPreview(loan.id);
+    this.selectDefaultRepayOption();
+  } catch (e) {
+    this.repayPreview = null;
+    this.repayError =
+      e?.response?.data?.message || "Failed to load repayment preview.";
+
+    // Fallback from loan list data
+    this.selectDefaultRepayOption();
+  } finally {
+    this.repayLoadingPreview = false;
+  }
+
+  this.showModal("repayModal");
+},
 
     async submitRepay() {
-      this.repayError = "";
-      this.repaySuccess = "";
-      this.repayResult = null;
+  this.repayError = "";
+  this.repaySuccess = "";
+  this.repayResult = null;
 
-      if (!this.repayLoan?.id) return;
+  if (!this.repayLoan?.id) return;
 
-      const amount = Number(this.repayForm.amount || 0);
-      if (amount <= 0)
-        return (this.repayError = "Amount must be greater than 0.");
-      if (!this.repayForm.paid_date)
-        return (this.repayError = "Repayment date is required.");
+  const amount = Number(this.repayForm.amount || 0);
+  const outstanding = Number(this.repayOutstandingTotal || 0);
 
-      this.repaying = true;
-      try {
-        this.repayResult = await loanService.repay(this.repayLoan.id, {
-          amount,
-          paid_date: this.repayForm.paid_date,
-        });
+  if (this.repayValidationMessage) {
+    this.repayError = this.repayValidationMessage;
+    return;
+  }
 
-        this.repaySuccess = this.repayResult?.message || "Repayment recorded.";
-        await this.refreshAll(this.meta.current_page || 1);
-      } catch (e) {
-        this.repayError =
-          e?.response?.data?.message || "Failed to record repayment.";
-      } finally {
-        this.repaying = false;
-      }
-    },
+  if (amount > outstanding) {
+    this.repayError = "Extra repayment amount is not allowed. Record contribution separately.";
+    return;
+  }
 
-    // --- Top-up ---
-    async openTopUp(loan) {
-      this.topUpLoan = loan;
-      this.topUpError = "";
-      this.topUpSuccess = "";
-      this.topUpPreview = null;
+  if (this.isInstallmentRepayLoan) {
+    const valid = this.repayOptions.some(
+      (o) => Math.abs(Number(o.amount) - amount) <= 0.0001
+    );
 
-      this.topUpForm.amount = "";
-      this.topUpForm.due_date = this.toYmd(new Date());
+    if (!valid) {
+      this.repayError =
+        "Invalid installment repayment amount. Please choose one of the allowed options.";
+      return;
+    }
+  }
 
-      this.topUpLoadingPreview = true;
-      try {
-        this.topUpPreview = await loanService.topUpPreview(loan.id);
-      } catch (e) {
-        this.topUpPreview = {
-          allowed: false,
-          reason: e?.response?.data?.message || "Failed to load preview.",
-          data: null,
-        };
-      } finally {
-        this.topUpLoadingPreview = false;
-      }
+  this.repaying = true;
 
-      this.showModal("topUpModal");
-    },
+  try {
+    this.repayResult = await loanService.repay(this.repayLoan.id, {
+      amount,
+      paid_date: this.repayForm.paid_date,
+    });
 
-    async submitTopUp() {
-      this.topUpError = "";
-      this.topUpSuccess = "";
+    this.repaySuccess = this.repayResult?.message || "Repayment recorded.";
 
-      if (!this.topUpLoan?.id) return;
+    await this.refreshAll(this.meta.current_page || 1);
 
-      const amount = Number(this.topUpForm.amount || 0);
-      if (amount <= 0)
-        return (this.topUpError = "Top-up amount must be greater than 0.");
-      if (!this.topUpForm.due_date)
-        return (this.topUpError = "Due date is required.");
-
-      const headroom = Number(
-        this.topUpPreview?.data?.eligibility?.headroom ?? 0,
-      );
-      if (headroom > 0 && amount > headroom) {
-        return (this.topUpError = `Amount exceeds headroom (${this.fmt(
-          headroom,
-        )} RWF).`);
-      }
-      if (Number(this.topUpForm.interest_rate || 0) <= 0)
-        return (this.topUpError = "Interest rate is required.");
-      if (!this.topUpForm.interest_basis)
-        return (this.topUpError = "Interest basis is required.");
-      if (
-        this.topUpForm.interest_basis === "per_term" &&
-        Number(this.topUpForm.interest_term_months || 0) <= 0
-      ) {
-        return (this.topUpError =
-          "Term months is required for per_term basis.");
-      }
-
-      this.topUpping = true;
-      try {
-        const res = await loanService.topUp(this.topUpLoan.id, {
-          amount,
-          due_date: this.topUpForm.due_date,
-          interest_rate: Number(this.topUpForm.interest_rate || 0),
-          interest_basis: this.topUpForm.interest_basis,
-          interest_term_months:
-            this.topUpForm.interest_basis === "per_term"
-              ? Number(this.topUpForm.interest_term_months || 1)
-              : null,
-          rate_notes: (this.topUpForm.rate_notes || "").trim() || null,
-        });
-
-        this.topUpSuccess = res?.message || "Top-up loan created.";
-        await this.refreshAll(this.meta.current_page || 1);
-        uiService.hideModal("topUpModal");
-      } catch (e) {
-        this.topUpError =
-          e?.response?.data?.message || "Failed to create top-up loan.";
-      } finally {
-        this.topUpping = false;
-      }
-    },
+    // Refresh preview after successful repayment
+    try {
+      this.repayPreview = await loanService.repayPreview(this.repayLoan.id);
+      this.selectDefaultRepayOption();
+    } catch {
+      // If loan is completed, preview may no longer be available. Safe to ignore.
+    }
+  } catch (e) {
+    this.repayError =
+      e?.response?.data?.message || "Failed to record repayment.";
+  } finally {
+    this.repaying = false;
+  }
+},
   },
 
   async mounted() {
-    await Promise.all([this.loadMembers(), this.refreshAll(1)]);
+    await this.loadMembers();
+    await this.refreshAll(1);
   },
 };
 </script>
 
 <style scoped>
-.kpi {
-  border-radius: 16px;
+.admin-loans-view {
+  color: #0f172a;
 }
+
+.loans-hero {
+  padding: 24px 22px;
+  border-radius: 24px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: linear-gradient(
+    135deg,
+    rgba(59, 130, 246, 0.14),
+    rgba(16, 185, 129, 0.1)
+  );
+}
+
+.loans-hero h3 {
+  color: #0f172a;
+}
+
+.loans-hero .text-muted {
+  color: #475569;
+}
+
+.kpi-card {
+  position: relative;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #ffffff, #f8fafc);
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 22px 45px rgba(15, 23, 42, 0.08);
+}
+
+.kpi-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  background: linear-gradient(90deg, #3b82f6, #14b8a6);
+}
+
+.kpi-card--amber::before,
+.kpi-card--yellow::before {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+}
+
+.kpi-card--blue::before {
+  background: linear-gradient(90deg, #3b82f6, #38bdf8);
+}
+
+.kpi-card--green::before {
+  background: linear-gradient(90deg, #10b981, #34d399);
+}
+
 .kpi-icon {
-  width: 46px;
-  height: 46px;
-  border-radius: 14px;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
   display: grid;
   place-items: center;
-  font-size: 18px;
+  font-size: 20px;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08);
 }
-.pill {
-  border-radius: 999px !important;
-  padding: 0.35rem 0.6rem;
+
+.kpi-icon.bg-light {
+  background: rgba(248, 250, 252, 0.95);
 }
+
+.kpi-icon.text-success {
+  background: rgba(22, 163, 74, 0.12);
+}
+
+.kpi-icon.text-warning {
+  background: rgba(249, 115, 22, 0.12);
+}
+
+.kpi-icon.text-primary {
+  background: rgba(37, 99, 235, 0.12);
+}
+
+.card.shadow-sm.border-0 {
+  border-radius: 20px;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.card.shadow-sm.border-0:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 18px 34px rgba(15, 23, 42, 0.08);
+}
+
+.card-header.bg-white {
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+}
+
 .table-wrap {
-  max-height: 620px;
-  overflow: auto;
+  max-height: 70vh;
 }
-.sticky-top {
-  top: 0;
-  z-index: 2;
+
+.table-responsive {
+  border-radius: 20px;
+  overflow: hidden;
 }
-.min-w-0 {
-  min-width: 0;
+
+.table thead {
+  background: rgba(59, 130, 246, 0.08);
 }
+
+.table thead th {
+  border-bottom: 0;
+  color: #1e40af;
+  font-weight: 600;
+}
+
+.table tbody tr:hover {
+  background: rgba(15, 23, 42, 0.04);
+}
+
 .modal-rounded {
-  border-radius: 16px;
+  border-radius: 20px;
 }
-.offcanvas-footer {
-  position: sticky;
-  bottom: 0;
+
+.pill {
+  text-transform: capitalize;
+}
+
+.input-group-text,
+.form-control,
+.form-select,
+.btn-outline-primary,
+.btn-outline-warning,
+.btn-outline-secondary,
+.btn-primary,
+.btn-outline-dark {
+  border-radius: 14px;
+}
+
+.offcanvas {
+  border-radius: 24px 0 0 24px;
+}
+.repay-option {
+  cursor: pointer;
+  background: #ffffff;
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.repay-option:hover {
+  border-color: rgba(13, 110, 253, 0.45) !important;
+  background: #f8fbff;
+}
+
+.repay-option.selected {
+  border-color: rgba(13, 110, 253, 0.85) !important;
+  background: #eef6ff;
+  box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.08);
 }
 </style>
