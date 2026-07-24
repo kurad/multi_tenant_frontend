@@ -17,15 +17,20 @@ function normalizePagination(payload) {
 }
 
 function normalizeInterestSnapshot(input = {}) {
-  const basis = String(input.interest_basis || "").trim() || "per_year";
+  let basis = String(input.interest_basis || "").trim() || "per_year";
   const rate = Number(input.interest_rate || 0);
+  const duration = Math.max(1, Number(input.duration_months || 1));
+
+  if (basis === "flat_upfront") {
+    basis = "per_term";
+  }
 
   return {
     interest_rate: rate > 0 ? rate : 0,
     interest_basis: basis,
     interest_term_months:
       basis === "per_term"
-        ? Math.max(1, Number(input.interest_term_months || 1))
+        ? Math.max(1, Number(input.interest_term_months || duration))
         : null,
     rate_notes: String(input.rate_notes || "").trim() || null,
   };
@@ -166,12 +171,48 @@ export const loanService = {
 
   async repayPreview(loanId) {
     const res = await http.get(`/loans/${loanId}/repay/preview`);
-    return normalizePlainData(res.data, null);
+
+    const data = normalizePlainData(res.data, null);
+
+    return (
+      data || {
+        loan: null,
+        outstanding: {
+          total: 0,
+          principal: 0,
+          interest: 0,
+        },
+        next_installment: null,
+        installments_meta: null,
+      }
+    );
+  },
+  async correctionPreview(loanId, payload) {
+    const res = await http.post(`/loans/${loanId}/correction-preview`, payload);
+    return res.data;
+  },
+
+  async correctLoan(loanId, payload) {
+    const res = await http.post(`/loans/${loanId}/correct`, payload);
+    return res.data;
   },
 
   async repay(loanId, payload = {}) {
-    const res = await http.post(`/loans/${loanId}/repay`, payload);
-    return res.data || null;
+    const p = payload || {};
+
+    const res = await http.post(`/loans/${loanId}/repay`, {
+      amount: p.amount,
+      paid_date: p.paid_date,
+    });
+
+    return normalizePlainData(res.data, {
+      message: "Repayment recorded successfully.",
+      loan: null,
+      repayment: null,
+      extra_contribution: null,
+      extra_contribution_total: 0,
+      financial_year_rule_id_used: null,
+    });
   },
 
   async topUpPreview(loanId, params = {}) {
@@ -271,7 +312,7 @@ export const loanService = {
     link.href = url;
     link.setAttribute(
       "download",
-      `loan-migration-template-${new Date().toISOString().split("T")[0]}.xlsx`
+      `loan-migration-template-${new Date().toISOString().split("T")[0]}.xlsx`,
     );
 
     document.body.appendChild(link);

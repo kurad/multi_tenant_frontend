@@ -1,7 +1,13 @@
 <template>
   <div class="app-shell" :class="{ 'sidebar-open': sidebarOpen }">
     <!-- overlay (mobile only) -->
-    <div class="overlay" @click="sidebarOpen = false"></div>
+    <button
+      v-if="sidebarOpen"
+      class="overlay"
+      type="button"
+      aria-label="Close menu"
+      @click="sidebarOpen = false"
+    ></button>
 
     <aside class="sidebar border-end">
       <div class="sidebar-header d-flex align-items-center gap-2 px-3">
@@ -9,8 +15,7 @@
           <i class="bi bi-graph-up"></i>
         </div>
         <div class="flex-grow-1">
-          <div class="brand-title">GVSG Savings</div>
-          <div class="brand-subtitle">Admin Panel</div>
+          <div class="brand-title">Savinga System</div>
         </div>
 
         <button
@@ -22,7 +27,7 @@
         </button>
       </div>
 
-      <nav class="nav flex-column px-2 mt-2">
+      <nav class="nav flex-column px-2 mt-2 sidebar-nav">
         <template v-for="(sec, i) in filteredMenu" :key="i">
           <div
             v-if="sec.section"
@@ -53,6 +58,7 @@
                   active: isParentActive(item),
                   open: isOpen(itemKey(item)),
                 }"
+                :aria-expanded="isOpen(itemKey(item))"
                 @click="toggleGroup(itemKey(item))"
               >
                 <span class="d-flex align-items-center">
@@ -105,7 +111,9 @@
           <div class="avatar">{{ initials }}</div>
           <div class="flex-grow-1">
             <div class="fw-semibold">{{ user?.name || "User" }}</div>
-            <div class="text-muted small">{{ user?.role || "-" }}</div>
+            <div class="text-muted small">
+              {{ formattedGroupRole }} · {{ activeGroupName }}
+            </div>
           </div>
           <button
             class="btn btn-sm btn-outline-secondary"
@@ -133,16 +141,14 @@
               <i class="bi bi-list"></i>
             </button>
 
-            <div
-              class="fw-semibold text-dark text-truncate"
-              style="max-width: 52vw"
-            >
-              Admin: {{ user?.name || "..." }}
+            <div class="topbar-identity">
+              <div class="fw-semibold text-dark text-truncate">
+                Welcome, {{ user?.name || "..." }}
+              </div>
+              <div class="topbar-context text-truncate">
+                {{ activeGroupName }} - Role: {{ formattedGroupRole }}
+              </div>
             </div>
-
-            <span class="badge text-bg-light border">
-              {{ user?.role || "admin" }}
-            </span>
           </div>
 
           <div class="d-flex align-items-center gap-2">
@@ -178,8 +184,31 @@ export default {
   },
 
   computed: {
+    activeGroupId() {
+      return localStorage.getItem("active_group_id");
+    },
+
+    activeGroupName() {
+      return localStorage.getItem("active_group_name") || "Selected Group";
+    },
+
+    activeGroupRole() {
+      return localStorage.getItem("active_group_role") || "member";
+    },
+
+    canAccessAdminArea() {
+      return ["admin", "treasurer"].includes(this.activeGroupRole);
+    },
+
+    menuUser() {
+      return {
+        ...(this.user || {}),
+        role: this.activeGroupRole,
+      };
+    },
+
     filteredMenu() {
-      const u = this.user;
+      const u = this.menuUser;
 
       return this.MENU.filter((sec) => canAccess(u, sec.roles || []))
         .map((sec) => ({
@@ -215,22 +244,54 @@ export default {
       const b = parts[1]?.[0] || "";
       return (a + b).toUpperCase();
     },
+
+    formattedGroupRole() {
+      return this.formatRole(this.activeGroupRole);
+    },
   },
 
   watch: {
     $route() {
       this.user = getUser();
       this.sidebarOpen = false;
+      this.ensureAdminAccess();
       this.autoOpenActiveGroup();
     },
   },
 
   mounted() {
     this.user = getUser();
+    this.ensureAdminAccess();
     this.autoOpenActiveGroup();
+    window.addEventListener("storage", this.syncSessionContext);
+    window.addEventListener("keydown", this.handleEscape);
+  },
+
+  beforeUnmount() {
+    window.removeEventListener("storage", this.syncSessionContext);
+    window.removeEventListener("keydown", this.handleEscape);
   },
 
   methods: {
+    ensureAdminAccess() {
+      if (!this.activeGroupId) {
+        this.$router.replace("/select-group");
+        return;
+      }
+
+      if (!this.canAccessAdminArea) {
+        this.$router.replace("/me");
+      }
+    },
+
+    formatRole(role) {
+      if (!role) return "Member";
+
+      return String(role)
+        .replaceAll("_", " ")
+        .replace(/\b\w/g, (char) => char.toUpperCase());
+    },
+
     itemKey(item) {
       return item.to || item.label;
     },
@@ -271,9 +332,20 @@ export default {
       this.openGroups = next;
     },
 
+    syncSessionContext() {
+      this.user = getUser();
+      this.ensureAdminAccess();
+    },
+
+    handleEscape(event) {
+      if (event.key === "Escape") {
+        this.sidebarOpen = false;
+      }
+    },
+
     async doLogout() {
       await logout();
-      this.$router.push("/login");
+      this.$router.replace("/login/sms");
     },
   },
 };
@@ -282,204 +354,306 @@ export default {
 <style scoped>
 /* ===== Theme variables (easy to tweak) ===== */
 .app-shell {
-  --brand-1: #0d6efd;
-  --brand-2: #6f42c1;
-  --brand-3: #20c997;
+  --sidebar-bg: #111827;
+  --sidebar-bg-soft: #1f2937;
+  --sidebar-text: #d1d5db;
+  --sidebar-muted: #94a3b8;
+  --sidebar-active: #ffffff;
+  --sidebar-accent: #3b82f6;
+  --sidebar-hover: rgba(255, 255, 255, 0.07);
+  --sidebar-border: rgba(255, 255, 255, 0.08);
 
   display: grid;
-  grid-template-columns: 240px 1fr;
+  grid-template-columns: 248px minmax(0, 1fr);
   min-height: 100vh;
-  background: #f6f7fb;
+  min-width: 0;
+  background: #f8fafc;
 }
 
-/* overlay hidden by default */
 .overlay {
   display: none;
+  padding: 0;
+  border: 0;
 }
 
-/* ===== Sidebar (colorful) ===== */
 .sidebar {
+  position: sticky;
+  top: 0;
+  min-height: 100vh;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  color: rgba(255, 255, 255, 0.92);
-  background: linear-gradient(160deg, var(--brand-2), var(--brand-1));
-  border-right: 0 !important;
+  background: linear-gradient(180deg, var(--sidebar-bg), #0f172a);
+  color: var(--sidebar-text);
+  border-right: 1px solid rgba(15, 23, 42, 0.18) !important;
+  box-shadow: 8px 0 24px rgba(15, 23, 42, 0.06);
 }
 
 .sidebar-header {
-  height: 72px;
-}
-
-/* brand block */
-.brand-title {
-  font-weight: 800;
-  line-height: 1.1;
-  color: #fff;
-}
-
-.brand-subtitle {
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.75);
+  min-height: 76px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--sidebar-border);
 }
 
 .brand-icon {
-  width: 50px; /* slightly bigger */
-  height: 50px;
+  width: 42px;
+  height: 42px;
   border-radius: 12px;
   display: grid;
   place-items: center;
-  background: rgba(255, 255, 255, 0.945);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: #22c55e; /* finance green */
-  font-size: 26px; /* larger icon */
+  background: rgba(59, 130, 246, 0.15);
+  border: 1px solid rgba(96, 165, 250, 0.22);
+  color: #60a5fa;
+  font-size: 20px;
+  flex-shrink: 0;
 }
+
 .brand-icon i {
-  font-size: 28px;
-  color: #28a745;
+  font-size: 20px;
+  color: inherit;
 }
 
-/* section titles */
+.brand-title {
+  color: #fff;
+  font-size: 0.98rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.brand-subtitle {
+  margin-top: 3px;
+  color: var(--sidebar-muted);
+  font-size: 0.75rem;
+  line-height: 1.1;
+}
+
+.sidebar-nav {
+  flex: 1;
+  padding: 8px 8px 16px !important;
+}
+
 .sidebar .text-muted {
-  color: rgba(255, 255, 255, 0.72) !important;
+  color: var(--sidebar-muted) !important;
 }
 
-/* sidebar links */
-.nav-link {
-  border-radius: 12px;
-  color: rgba(255, 255, 255, 0.88);
-  padding: 10px 12px;
-  margin: 4px 6px;
+.sidebar nav > .text-uppercase,
+.sidebar nav template > .text-uppercase {
+  padding: 0 10px !important;
+  margin-top: 18px !important;
+  margin-bottom: 7px !important;
+  font-size: 0.67rem !important;
+  letter-spacing: 0.1em;
+}
+
+.nav-link,
+.nav-link-btn,
+.nav-link-group {
+  min-height: 38px;
+  border-radius: 9px;
+  color: var(--sidebar-text);
+  padding: 8px 11px;
+  margin: 2px 0;
   display: flex;
   align-items: center;
+  gap: 10px;
   text-decoration: none;
-  transition: background 0.15s ease, transform 0.15s ease;
+  font-size: 0.92rem;
+  font-weight: 500;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    transform 0.15s ease;
 }
 
-.nav-link:hover {
-  background: rgba(255, 255, 255, 0.12);
+.nav-link i,
+.nav-link-btn i,
+.nav-link-group i {
+  width: 18px;
+  text-align: center;
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+
+.nav-link:hover,
+.nav-link-btn:hover,
+.nav-link-group:hover {
+  background: var(--sidebar-hover);
   color: #fff;
-  transform: translateX(2px);
+  transform: none;
 }
 
-.nav-link.active {
-  background: rgba(255, 255, 255, 0.18);
-  color: #fff;
-  font-weight: 800;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+.nav-link.active,
+.nav-link-btn.active,
+.nav-link-group.active {
+  position: relative;
+  background: rgba(59, 130, 246, 0.16);
+  color: var(--sidebar-active);
+  font-weight: 700;
+  box-shadow: none;
 }
 
+.nav-link.active::before,
+.nav-link-btn.active::before,
+.nav-link-group.active::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--sidebar-accent);
+}
+
+.nav-link-btn,
 .nav-link-group {
+  width: 100%;
   justify-content: space-between;
+  border: 0;
+  background: transparent;
 }
 
-.nav-link-group.open {
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
-}
-
+.submenu-wrap,
 .nav-group {
-  display: block;
+  margin: 0;
 }
 
+.submenu-list,
 .submenu {
-  margin-left: 10px;
-  margin-bottom: 4px;
+  margin: 1px 0 4px 16px;
+  padding-left: 10px;
+  border-left: 1px solid rgba(148, 163, 184, 0.2);
 }
 
 .nav-sublink {
-  margin-left: 18px;
-  padding-top: 8px;
-  padding-bottom: 8px;
-  font-size: 0.95rem;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.04);
+  min-height: 32px;
+  margin: 1px 0;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: transparent;
+  color: #aeb8c7;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.nav-sublink:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  transform: none;
 }
 
 .nav-sublink.active {
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(59, 130, 246, 0.13);
+  color: #fff;
   font-weight: 700;
 }
 
+.submenu-caret,
 .submenu-chevron {
-  font-size: 12px;
-  opacity: 0.9;
+  width: auto !important;
+  font-size: 0.72rem !important;
+  color: var(--sidebar-muted);
 }
 
-/* footer */
 .sidebar-footer {
-  border-top: 1px solid rgba(255, 255, 255, 0.16) !important;
+  flex-shrink: 0;
+  padding: 14px 16px !important;
+  background: rgba(15, 23, 42, 0.45);
+  border-top: 1px solid var(--sidebar-border) !important;
+}
+
+.sidebar-footer .fw-semibold {
+  color: #fff;
+  font-size: 0.88rem;
+  line-height: 1.2;
+}
+
+.sidebar-footer .small {
+  margin-top: 3px;
+  color: var(--sidebar-muted) !important;
+  font-size: 0.72rem;
+  line-height: 1.2;
 }
 
 .avatar {
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
   display: grid;
   place-items: center;
-  background: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: #fff;
-  font-weight: 900;
+  background: rgba(59, 130, 246, 0.18);
+  border: 1px solid rgba(96, 165, 250, 0.22);
+  color: #dbeafe;
+  font-size: 0.82rem;
+  font-weight: 800;
+  flex-shrink: 0;
 }
 
-/* buttons inside sidebar */
 .sidebar .btn-outline-secondary {
-  color: rgba(255, 255, 255, 0.9);
-  border-color: rgba(255, 255, 255, 0.28);
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  color: var(--sidebar-muted);
+  background: transparent;
+  border-color: var(--sidebar-border);
+  border-radius: 9px;
 }
 
 .sidebar .btn-outline-secondary:hover {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.35);
+  color: #fff;
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
-/* ===== Main / Topbar (colorful) ===== */
 .main {
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
 
 .topbar {
-  border-bottom: 0 !important;
-  background: linear-gradient(90deg, var(--brand-1), var(--brand-3)) !important;
-  color: #fff;
+  position: sticky;
+  top: 0;
+  z-index: 1030;
+  border-bottom: 1px solid #e2e8f0 !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  color: #0f172a;
+  backdrop-filter: blur(10px);
 }
 
 .topbar .text-dark {
-  color: #fff !important;
+  color: #0f172a !important;
 }
 
-.topbar .badge.text-bg-light.border {
-  background: rgba(255, 255, 255, 0.16) !important;
-  border-color: rgba(255, 255, 255, 0.18) !important;
-  color: #fff !important;
+.topbar-context {
+  color: #64748b;
 }
 
 .topbar-chip {
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  padding: 8px 10px;
-  border-radius: 999px;
-  font-size: 13px;
-  color: #fff;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: #334155;
 }
 
-/* hamburger button in header */
 .topbar .btn-outline-secondary {
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.28);
+  color: #475569;
+  border-color: #cbd5e1;
 }
 
 .topbar .btn-outline-secondary:hover {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.35);
+  color: #0f172a;
+  background: #f8fafc;
+  border-color: #94a3b8;
 }
 
 .content {
+  min-width: 0;
   min-height: calc(100vh - 64px);
+  overflow-x: hidden;
 }
 
-/* ===== Mobile behavior ===== */
 @media (max-width: 991.98px) {
   .app-shell {
     grid-template-columns: 1fr;
@@ -490,7 +664,8 @@ export default {
     top: 0;
     left: 0;
     height: 100vh;
-    width: 240px;
+    overflow-y: auto;
+    width: 248px;
     z-index: 1055;
     transform: translateX(-102%);
     transition: transform 0.2s ease;
@@ -514,3 +689,15 @@ export default {
   }
 }
 </style>
+
+
+@media (max-width: 575.98px) {
+  .topbar-identity {
+    max-width: calc(100vw - 92px);
+  }
+
+  .content {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+}

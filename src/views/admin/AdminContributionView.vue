@@ -10,19 +10,27 @@
       </div>
 
       <div class="d-flex gap-2 flex-wrap">
-        <router-link to="/admin/payroll-batches" class="btn btn-outline-primary">
-          <i class="bi bi-calendar-check me-2"></i>Payroll Contributions
-        </router-link>
-
-        <button class="btn btn-outline-success" @click="openJanMayImportModal">
+        <button
+          class="btn btn-outline-success"
+          :disabled="!isViewingActiveYear"
+          @click="openJanMayImportModal"
+        >
           <i class="bi bi-file-earmark-excel me-2"></i>Import Past Contributions
         </button>
 
-        <button class="btn btn-primary" @click="openRecordModal">
+        <button
+          class="btn btn-primary"
+          :disabled="!isViewingActiveYear"
+          @click="openRecordModal"
+        >
           <i class="bi bi-plus-lg me-2"></i>Record Contribution
         </button>
 
-        <button class="btn btn-outline-danger" @click="openMissedModal">
+        <button
+          class="btn btn-outline-danger"
+          :disabled="!isViewingActiveYear"
+          @click="openMissedModal"
+        >
           <i class="bi bi-x-circle me-2"></i>Mark Missed
         </button>
       </div>
@@ -39,6 +47,58 @@
     </div>
 
     <div v-if="error" class="alert alert-danger">{{ error }}</div>
+
+    <div
+      v-if="selectedFinancialYear"
+      class="card shadow-sm border-0 mb-3"
+    >
+      <div class="card-body py-3">
+        <div
+          class="d-flex flex-wrap justify-content-between align-items-center gap-2"
+        >
+          <div>
+            <div class="d-flex align-items-center flex-wrap gap-2">
+              <strong>{{ selectedFinancialYear.year_key }}</strong>
+              <span
+                class="badge rounded-pill"
+                :class="
+                  isViewingActiveYear
+                    ? 'text-bg-success'
+                    : 'text-bg-secondary'
+                "
+              >
+                {{ isViewingActiveYear ? "Active year" : "Past year" }}
+              </span>
+            </div>
+
+            <div class="text-muted small mt-1">
+              {{ niceDate(selectedFinancialYear.start_date) }}
+              –
+              {{ niceDate(selectedFinancialYear.end_date) }}
+            </div>
+          </div>
+
+          <button
+            v-if="!isViewingActiveYear"
+            type="button"
+            class="btn btn-sm btn-outline-primary"
+            @click="goToActiveYear"
+          >
+            <i class="bi bi-calendar-check me-1"></i>
+            Return to active year
+          </button>
+        </div>
+
+        <div
+          v-if="!isViewingActiveYear"
+          class="alert alert-light border mt-3 mb-0 py-2"
+        >
+          <i class="bi bi-info-circle me-1"></i>
+          This financial year is closed. Recording, importing, marking missed,
+          reversing contributions, and reversing allocations are disabled.
+        </div>
+      </div>
+    </div>
 
     <!-- Filters -->
     <div class="card shadow-sm border-0 mb-3">
@@ -83,6 +143,7 @@
               <option value="paid">Paid</option>
               <option value="late">Late</option>
               <option value="missed">Missed</option>
+              <option value="pending">Pending</option>
               <option value="reversed">Reversed</option>
             </select>
           </div>
@@ -334,7 +395,11 @@
                       class="btn btn-outline-primary"
                       @click="openAllocationsModal(c)"
                       :disabled="loading || saving"
-                      title="View and reverse selected allocations"
+                      :title="
+                        isViewingActiveYear
+                          ? 'View and reverse selected allocations'
+                          : 'View allocations'
+                      "
                     >
                       <i class="bi bi-list-check"></i>
                     </button>
@@ -345,6 +410,7 @@
                       :disabled="
                         loading ||
                         saving ||
+                        !isViewingActiveYear ||
                         c.status === 'reversed' ||
                         Number(c.amount || 0) <= 0
                       "
@@ -418,6 +484,11 @@
           </div>
 
           <div class="modal-body">
+            <div class="alert alert-light border py-2">
+              Financial year:
+              <strong>{{ selectedFinancialYear?.year_key || "-" }}</strong>
+            </div>
+
             <div v-if="formError" class="alert alert-danger">
               {{ formError }}
             </div>
@@ -453,11 +524,12 @@
                 </label>
 
                 <input
-                  ref="recordPeriodInput"
-                  type="text"
+                  v-model="recordForm.period"
+                  type="month"
                   class="form-control"
-                  placeholder="Pick month..."
-                  readonly
+                  :min="selectedYearStartPeriod || undefined"
+                  :max="selectedYearEndPeriod || undefined"
+                  @change="setRecordDatesFromPeriod"
                 />
 
                 <div class="text-muted small mt-1">
@@ -476,6 +548,8 @@
                   v-model="recordForm.expected_date"
                   type="date"
                   class="form-control"
+                  :min="selectedFinancialYear?.start_date || undefined"
+                  :max="selectedFinancialYear?.end_date || undefined"
                 />
               </div>
 
@@ -485,6 +559,8 @@
                   v-model="recordForm.paid_date"
                   type="date"
                   class="form-control"
+                  :min="selectedFinancialYear?.start_date || undefined"
+                  :max="selectedFinancialYear?.end_date || undefined"
                 />
               </div>
             </div>
@@ -681,11 +757,27 @@
               </div>
 
               <div class="col-md-6">
-                <label class="form-label">Expected Date</label>
+                <label class="form-label">Period</label>
+                <input
+                  v-model="missedForm.period"
+                  type="month"
+                  class="form-control"
+                  :min="selectedYearStartPeriod"
+                  :max="selectedYearEndPeriod"
+                />
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label">
+                  Expected Date
+                  <span class="text-muted small">(optional)</span>
+                </label>
                 <input
                   v-model="missedForm.expected_date"
                   type="date"
                   class="form-control"
+                  :min="selectedFinancialYear?.start_date || undefined"
+                  :max="selectedFinancialYear?.end_date || undefined"
                 />
               </div>
             </div>
@@ -781,7 +873,7 @@
                           type="checkbox"
                           :value="a.id"
                           v-model="selectedAllocationIds"
-                          :disabled="!isReversibleAllocation(a)"
+                          :disabled="!isViewingActiveYear || !isReversibleAllocation(a)"
                         />
                       </td>
 
@@ -884,7 +976,11 @@
             <button
               class="btn btn-danger btn-sm"
               @click="submitReverseSelectedAllocations"
-              :disabled="saving || !canSubmitAllocationReverse"
+              :disabled="
+                saving ||
+                !isViewingActiveYear ||
+                !canSubmitAllocationReverse
+              "
             >
               <span v-if="saving">Reversing...</span>
               <span v-else>
@@ -971,7 +1067,7 @@
             <button
               class="btn btn-danger btn-sm"
               @click="submitReverseContribution"
-              :disabled="saving || !canSubmitReverse"
+              :disabled="saving || !isViewingActiveYear || !canSubmitReverse"
             >
               <span v-if="saving">Reversing...</span>
               <span v-else>
@@ -1071,7 +1167,11 @@
           <div class="modal-footer">
             <button
               class="btn btn-outline-danger me-auto"
-              :disabled="undoLoading || !lastUndoPayload"
+              :disabled="
+                undoLoading ||
+                !isViewingActiveYear ||
+                !lastUndoPayload
+              "
               @click="undoLastBatch"
             >
               <span v-if="undoLoading">Undoing...</span>
@@ -1118,7 +1218,7 @@
               <button
                 class="btn btn-outline-primary w-100"
                 @click="downloadJanMayTemplate"
-                :disabled="janMayDownloading"
+                :disabled="janMayDownloading || !isViewingActiveYear"
               >
                 <span v-if="janMayDownloading">Downloading...</span>
                 <span v-else>
@@ -1217,7 +1317,11 @@
             <button
               class="btn btn-outline-primary"
               @click="previewJanMayTemplate"
-              :disabled="janMayPreviewing || !janMayFile"
+              :disabled="
+                janMayPreviewing ||
+                !isViewingActiveYear ||
+                !janMayFile
+              "
             >
               <span v-if="janMayPreviewing">Previewing...</span>
               <span v-else><i class="bi bi-search me-2"></i>Preview</span>
@@ -1228,6 +1332,7 @@
               @click="importJanMayTemplate"
               :disabled="
                 janMayImporting ||
+                !isViewingActiveYear ||
                 !janMayFile ||
                 !janMayPreview ||
                 janMayPreview.can_import === false
@@ -1295,6 +1400,7 @@ export default {
       missedForm: {
         financial_year_rule_id: "",
         user_id: "",
+        period: "",
         expected_date: "",
       },
 
@@ -1326,7 +1432,6 @@ export default {
       reverseModal: null,
       allocationsModal: null,
 
-      recordPeriodFp: null,
       filterPeriodFp: null,
       fromFp: null,
       toFp: null,
@@ -1344,6 +1449,72 @@ export default {
   },
 
   computed: {
+    selectedFinancialYear() {
+      return (
+        this.financialYears.find(
+          (fy) =>
+            String(fy.id) ===
+            String(this.filters.financial_year_rule_id)
+        ) || null
+      );
+    },
+
+    activeFinancialYear() {
+      return (
+        this.financialYears.find((fy) => Boolean(fy.is_active)) || null
+      );
+    },
+
+    isViewingActiveYear() {
+      return Boolean(this.selectedFinancialYear?.is_active);
+    },
+
+    selectedYearStartPeriod() {
+      return this.selectedFinancialYear?.start_date
+        ? String(this.selectedFinancialYear.start_date).slice(0, 7)
+        : "";
+    },
+
+    selectedYearEndPeriod() {
+      return this.selectedFinancialYear?.end_date
+        ? String(this.selectedFinancialYear.end_date).slice(0, 7)
+        : "";
+    },
+
+    selectedYearDefaultPeriod() {
+      const today = this.monthKeyToday();
+
+      if (!this.selectedYearStartPeriod || !this.selectedYearEndPeriod) {
+        return today;
+      }
+
+      if (today < this.selectedYearStartPeriod) {
+        return this.selectedYearStartPeriod;
+      }
+
+      if (today > this.selectedYearEndPeriod) {
+        return this.selectedYearEndPeriod;
+      }
+
+      return today;
+    },
+
+    selectedYearDefaultDate() {
+      const today = this.dateToday();
+      const start = this.selectedFinancialYear?.start_date
+        ? String(this.selectedFinancialYear.start_date).slice(0, 10)
+        : "";
+      const end = this.selectedFinancialYear?.end_date
+        ? String(this.selectedFinancialYear.end_date).slice(0, 10)
+        : "";
+
+      if (!start || !end) return today;
+      if (today < start) return start;
+      if (today > end) return end;
+
+      return today;
+    },
+
     allocationTotal() {
       return this.lastAllocations.reduce(
         (sum, a) => sum + Number(a.allocated || a.allocated_amount || 0),
@@ -1476,14 +1647,6 @@ export default {
       ? Modal.getOrCreateInstance(this.$refs.allocationsModalEl)
       : null;
 
-    this.$refs.recordModalEl?.addEventListener("shown.bs.modal", () => {
-      this.initRecordPeriodPicker();
-    });
-
-    this.$refs.recordModalEl?.addEventListener("hidden.bs.modal", () => {
-      this.destroyRecordPeriodPicker();
-    });
-
     await this.loadFinancialYears();
     await this.loadMembers();
 
@@ -1523,6 +1686,7 @@ export default {
           paid: "text-bg-success",
           late: "text-bg-warning",
           missed: "text-bg-danger",
+          pending: "text-bg-info",
           reversed: "text-bg-dark",
         }[status] || "text-bg-secondary"
       );
@@ -1561,6 +1725,45 @@ export default {
       return `${yyyy}-${mm}-${dd}`;
     },
 
+    lastDateOfPeriod(period) {
+      const match = String(period || "").match(/^(\d{4})-(\d{2})$/);
+
+      if (!match) return "";
+
+      const year = Number(match[1]);
+      const month = Number(match[2]);
+
+      if (
+        !Number.isInteger(year)
+        || !Number.isInteger(month)
+        || month < 1
+        || month > 12
+      ) {
+        return "";
+      }
+
+      const lastDay = new Date(year, month, 0).getDate();
+
+      return `${year}-${String(month).padStart(2, "0")}-${String(
+        lastDay
+      ).padStart(2, "0")}`;
+    },
+
+    setRecordDatesFromPeriod() {
+      const lastDate = this.lastDateOfPeriod(
+        this.recordForm.period
+      );
+
+      if (!lastDate) {
+        this.recordForm.expected_date = "";
+        this.recordForm.paid_date = "";
+        return;
+      }
+
+      this.recordForm.expected_date = lastDate;
+      this.recordForm.paid_date = lastDate;
+    },
+
     fyStorageKey() {
       return "admin_contributions_fy";
     },
@@ -1582,6 +1785,8 @@ export default {
           ],
           altInput: true,
           defaultDate: this.filters.period || null,
+          minDate: this.selectedFinancialYear?.start_date || null,
+          maxDate: this.selectedFinancialYear?.end_date || null,
           disableMobile: true,
           allowInput: false,
           onChange: (_, dateStr) => {
@@ -1607,6 +1812,8 @@ export default {
           disableMobile: true,
           allowInput: false,
           defaultDate: this.filters.from || null,
+          minDate: this.selectedFinancialYear?.start_date || null,
+          maxDate: this.selectedFinancialYear?.end_date || null,
           onChange: (_, dateStr) => {
             this.filters.from = dateStr || "";
           },
@@ -1625,6 +1832,8 @@ export default {
           disableMobile: true,
           allowInput: false,
           defaultDate: this.filters.to || null,
+          minDate: this.selectedFinancialYear?.start_date || null,
+          maxDate: this.selectedFinancialYear?.end_date || null,
           onChange: (_, dateStr) => {
             this.filters.to = dateStr || "";
           },
@@ -1655,64 +1864,48 @@ export default {
       }
     },
 
-    initRecordPeriodPicker() {
-      this.destroyRecordPeriodPicker();
-
-      const el = this.$refs.recordPeriodInput;
-
-      if (!el) return;
-
-      const initial = this.recordForm.period || this.monthKeyToday();
-
-      this.recordPeriodFp = flatpickr(el, {
-        plugins: [
-          new monthSelectPlugin({
-            shorthand: true,
-            dateFormat: "Y-m",
-            altFormat: "F Y",
-            theme: "light",
-          }),
-        ],
-        altInput: true,
-        defaultDate: initial,
-        disableMobile: true,
-        allowInput: false,
-        onReady: (_, dateStr) => {
-          this.recordForm.period = dateStr || initial;
-        },
-        onChange: (_, dateStr) => {
-          this.recordForm.period = dateStr || "";
-        },
-      });
-
-      this.recordPeriodFp.setDate(initial, true, "Y-m");
-    },
-
-    destroyRecordPeriodPicker() {
-      if (this.recordPeriodFp) {
-        this.recordPeriodFp.destroy();
-        this.recordPeriodFp = null;
-      }
-    },
-
     async loadMembers() {
       const res = await http.get("/members/dropdown");
-      this.members = res.data?.data || res.data || [];
+      const raw = res.data?.data ?? res.data ?? [];
+
+      this.members = Array.isArray(raw)
+        ? raw
+        : Array.isArray(raw?.data)
+          ? raw.data
+          : [];
     },
 
     async loadFinancialYears() {
-      const res = await http.get("/financial-year-rules", {
-        params: { per_page: 200 },
-      });
+      const res = await http.get("/financial-year-rules");
 
-      const list = res.data?.data || res.data || [];
-      this.financialYears = list;
+      const raw = res.data?.data ?? res.data ?? [];
+      const list = Array.isArray(raw)
+        ? raw
+        : Array.isArray(raw?.data)
+          ? raw.data
+          : [];
 
-      const active = list.find((x) => x.is_active) || list[0] || null;
+      this.financialYears = [...list].sort(
+        (a, b) =>
+          Number(Boolean(b.is_active)) -
+            Number(Boolean(a.is_active)) ||
+          String(b.start_date || "").localeCompare(
+            String(a.start_date || "")
+          )
+      );
+
+      const active =
+        this.financialYears.find((x) => Boolean(x.is_active)) ||
+        this.financialYears[0] ||
+        null;
       this.activeFyId = active ? active.id : null;
 
       const saved = localStorage.getItem(this.fyStorageKey());
-      const savedOk = saved && list.some((x) => String(x.id) === String(saved));
+      const savedOk =
+        saved &&
+        this.financialYears.some(
+          (x) => String(x.id) === String(saved)
+        );
 
       if (savedOk) {
         this.filters.financial_year_rule_id = Number(saved);
@@ -1738,9 +1931,13 @@ export default {
         };
 
         const res = await http.get("/contributions", { params });
+        const paginator = res.data?.data ?? res.data ?? {};
 
-        this.rows = res.data?.data || [];
-        this.pagination = res.data || {};
+        this.rows = Array.isArray(paginator?.data)
+          ? paginator.data
+          : [];
+
+        this.pagination = paginator;
       } catch (e) {
         this.error =
           e?.response?.data?.message || "Failed to load contributions.";
@@ -1755,8 +1952,30 @@ export default {
         String(this.filters.financial_year_rule_id || ""),
       );
 
+      this.filters.period = "";
+      this.filters.from = "";
+      this.filters.to = "";
       this.filters.page = 1;
+
+      this.recordForm.period = this.selectedYearDefaultPeriod;
+      this.setRecordDatesFromPeriod();
+      this.missedForm.period = this.selectedYearDefaultPeriod;
+      this.missedForm.expected_date = "";
+
+      this.$nextTick(() => {
+        this.initFilterPickers();
+      });
+
       this.loadContributions();
+    },
+
+    goToActiveYear() {
+      if (!this.activeFinancialYear) return;
+
+      this.filters.financial_year_rule_id =
+        this.activeFinancialYear.id;
+
+      this.onFyChanged();
     },
 
     applyFilters() {
@@ -1792,6 +2011,8 @@ export default {
     },
 
     openRecordModal() {
+      if (!this.isViewingActiveYear) return;
+
       this.formError = "";
       this.success = "";
 
@@ -1799,29 +2020,34 @@ export default {
         financial_year_rule_id: this.selectedFyId,
         user_id: "",
         amount: "",
-        period: this.monthKeyToday(),
+        period: this.selectedYearDefaultPeriod,
         expected_date: "",
-        paid_date: this.dateToday(),
+        paid_date: "",
       };
 
+      this.setRecordDatesFromPeriod();
       this.recordModal?.show();
-      this.$nextTick(() => this.initRecordPeriodPicker());
     },
 
     openMissedModal() {
+      if (!this.isViewingActiveYear) return;
+
       this.formError = "";
       this.success = "";
 
       this.missedForm = {
         financial_year_rule_id: this.selectedFyId,
         user_id: "",
-        expected_date: this.dateToday(),
+        period: this.selectedYearDefaultPeriod,
+        expected_date: "",
       };
 
       this.missedModal?.show();
     },
 
     openReverseModal(row) {
+      if (!this.isViewingActiveYear) return;
+
       this.reverseError = "";
       this.reverseTarget = row;
 
@@ -1856,9 +2082,11 @@ export default {
 
         this.allocationRows = Array.isArray(data) ? data : data.data || [];
 
-        const suspiciousIds = this.allocationRows
-          .filter((a) => this.isSuspiciousAllocation(a))
-          .map((a) => a.id);
+        const suspiciousIds = this.isViewingActiveYear
+          ? this.allocationRows
+              .filter((a) => this.isSuspiciousAllocation(a))
+              .map((a) => a.id)
+          : [];
 
         this.selectedAllocationIds = suspiciousIds;
       } catch (e) {
@@ -1870,6 +2098,8 @@ export default {
     },
 
     toggleSelectAllAllocations(e) {
+      if (!this.isViewingActiveYear) return;
+
       const checked = e.target.checked;
 
       if (!checked) {
@@ -1893,6 +2123,12 @@ export default {
     },
 
     async previewRecord() {
+      if (!this.isViewingActiveYear) {
+        this.formError =
+          "Contributions can only be recorded in the active financial year.";
+        return;
+      }
+
       this.previewLoading = true;
       this.formError = "";
       this.previewData = null;
@@ -1927,6 +2163,12 @@ export default {
     },
 
     async submitRecord(fromPreview = false) {
+      if (!this.isViewingActiveYear) {
+        this.formError =
+          "Contributions can only be recorded in the active financial year.";
+        return;
+      }
+
       this.saving = true;
       this.formError = "";
       this.success = "";
@@ -1981,6 +2223,12 @@ export default {
     },
 
     async submitReverseSelectedAllocations() {
+      if (!this.isViewingActiveYear) {
+        this.allocationError =
+          "Allocations cannot be reversed in a closed financial year.";
+        return;
+      }
+
       if (!this.canSubmitAllocationReverse) {
         this.allocationError =
           "Select at least one valid allocation and provide a reason.";
@@ -2021,6 +2269,12 @@ export default {
     },
 
     async submitReverseContribution() {
+      if (!this.isViewingActiveYear) {
+        this.reverseError =
+          "Contributions cannot be reversed in a closed financial year.";
+        return;
+      }
+
       if (!this.canSubmitReverse) {
         this.reverseError = "Please provide a valid reversal reason.";
         return;
@@ -2063,7 +2317,7 @@ export default {
     },
 
     async undoLastBatch() {
-      if (!this.lastUndoPayload) return;
+      if (!this.isViewingActiveYear || !this.lastUndoPayload) return;
 
       this.undoLoading = true;
       this.error = "";
@@ -2087,6 +2341,12 @@ export default {
     },
 
     async submitMissed() {
+      if (!this.isViewingActiveYear) {
+        this.formError =
+          "Missed contributions can only be recorded in the active financial year.";
+        return;
+      }
+
       this.saving = true;
       this.formError = "";
       this.success = "";
@@ -2096,7 +2356,8 @@ export default {
           financial_year_rule_id:
             this.missedForm.financial_year_rule_id || this.selectedFyId,
           user_id: this.missedForm.user_id,
-          expected_date: this.missedForm.expected_date,
+          period: this.missedForm.period,
+          expected_date: this.missedForm.expected_date || null,
         });
 
         this.missedModal?.hide();
@@ -2120,6 +2381,8 @@ export default {
     },
 
     openJanMayImportModal() {
+      if (!this.isViewingActiveYear) return;
+
       this.janMayError = "";
       this.janMaySuccess = "";
       this.janMayFile = null;
@@ -2138,6 +2401,12 @@ export default {
     },
 
     async previewJanMayTemplate() {
+      if (!this.isViewingActiveYear) {
+        this.janMayError =
+          "Past contributions can only be imported into the active financial year.";
+        return;
+      }
+
       if (!this.janMayFile) {
         this.janMayError = "Please select the filled Excel file first.";
         return;
@@ -2172,13 +2441,18 @@ export default {
     },
 
     async downloadJanMayTemplate() {
+      if (!this.isViewingActiveYear) return;
+
       this.janMayDownloading = true;
       this.janMayError = "";
 
       try {
         const res = await http.get("/contributions/jan-may/template", {
           responseType: "blob",
-          params: { t: Date.now() },
+          params: {
+            t: Date.now(),
+            financial_year_rule_id: this.selectedFyId,
+          },
         });
 
         const blob = new Blob([res.data], {
@@ -2207,6 +2481,12 @@ export default {
     },
 
     async importJanMayTemplate() {
+      if (!this.isViewingActiveYear) {
+        this.janMayError =
+          "Contributions can only be imported into the active financial year.";
+        return;
+      }
+
       if (!this.janMayFile) {
         this.janMayError = "Please select the filled Excel file first.";
         return;
@@ -2232,15 +2512,15 @@ export default {
 
         this.janMayResult = res.data?.data || null;
         this.janMaySuccess =
-          res.data?.message || "Jan-May contributions imported.";
+          res.data?.message || "Contributions imported.";
 
         await this.loadContributions();
 
-        this.success = "Jan-May contributions imported successfully.";
+        this.success = "Contributions imported successfully.";
       } catch (e) {
         this.janMayError =
           e?.response?.data?.message ||
-          "Failed to import Jan-May contributions.";
+          "Failed to import contributions.";
       } finally {
         this.janMayImporting = false;
       }
@@ -2248,7 +2528,6 @@ export default {
   },
 
   beforeUnmount() {
-    this.destroyRecordPeriodPicker();
     this.destroyFilterPeriodPicker();
     this.destroyFromToPickers();
   },
@@ -2256,6 +2535,11 @@ export default {
 </script>
 
 <style scoped>
+.table th,
+.table td {
+  vertical-align: middle;
+}
+
 .chip {
   display: inline-flex;
   align-items: center;

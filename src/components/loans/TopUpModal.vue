@@ -1,330 +1,341 @@
 <template>
-  <div class="modal fade" id="topUpModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+  <div class="modal fade" :id="modalId" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
       <div class="modal-content modal-rounded">
         <div class="modal-header">
-          <h5 class="modal-title">Top-Up (Refinance → New Loan)</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" />
-        </div>
-
-        <div class="modal-body" v-if="loan">
-          <div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
-          <div v-if="success" class="alert alert-success py-2">{{ success }}</div>
-
-          <!-- Base loan summary -->
-          <div class="mb-2">
-            <div class="fw-semibold">
+          <div>
+            <h5 class="modal-title">Top-up Loan</h5>
+            <div class="text-muted small" v-if="loan">
               Base Loan #{{ loan.id }} — {{ loan.user?.name || "—" }}
             </div>
-            <div class="small text-muted">
-              Outstanding:
-              <strong>{{ fmt(outstandingOf(loan)) }}</strong>
-              • Due:
-              <strong>{{ niceDate(loan.due_date) || "—" }}</strong>
-            </div>
+          </div>
+          <button
+            type="button"
+            class="btn-close"
+            data-bs-dismiss="modal"
+            :disabled="saving"
+          ></button>
+        </div>
+
+        <div class="modal-body">
+          <div v-if="error" class="alert alert-danger py-2">
+            <i class="bi bi-exclamation-triangle me-1"></i>{{ error }}
           </div>
 
-          <!-- Preview -->
-          <div v-if="loadingPreview" class="small text-muted">
+          <div v-if="success" class="alert alert-success py-2">
+            <i class="bi bi-check-circle me-1"></i>{{ success }}
+          </div>
+
+          <div v-if="loadingRules" class="alert alert-light border py-2 small">
             <span class="spinner-border spinner-border-sm me-2"></span>
-            Loading preview…
+            Loading group loan rules...
           </div>
 
-          <div v-else-if="preview" class="border rounded-3 p-2 bg-light small">
-            <div class="d-flex justify-content-between align-items-center">
-              <div class="fw-semibold">Eligibility Preview</div>
-              <span
-                class="badge"
-                :class="preview.allowed ? 'text-bg-success' : 'text-bg-danger'"
+          <div v-if="loadingPreview" class="text-center text-muted py-4">
+            <span class="spinner-border spinner-border-sm me-2"></span>
+            Loading top-up preview…
+          </div>
+
+          <template v-else-if="loan">
+            <!-- Base loan summary -->
+            <div class="row g-2 mb-3">
+              <div class="col-md-4">
+                <div class="border rounded-3 p-3 bg-light h-100">
+                  <div class="text-muted small">Base outstanding</div>
+                  <div class="fw-bold text-danger fs-5">
+                    {{ fmt(baseOutstanding) }} RWF
+                  </div>
+                </div>
+              </div>
+
+              <div class="col-md-4">
+                <div class="border rounded-3 p-3 bg-light h-100">
+                  <div class="text-muted small">Max new total allowed</div>
+                  <div class="fw-bold fs-5">
+                    {{ fmt(maxNewTotalAllowed) }} RWF
+                  </div>
+                </div>
+              </div>
+
+              <div class="col-md-4">
+                <div class="border rounded-3 p-3 bg-light h-100">
+                  <div class="text-muted small">Cash-out headroom</div>
+                  <div class="fw-bold text-primary fs-5">
+                    {{ fmt(cashOutHeadroom) }} RWF
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Eligibility rule -->
+            <div
+              v-if="topUpRule"
+              class="alert py-2 small"
+              :class="topUpRule.passed ? 'alert-success' : 'alert-warning'"
+            >
+              <div class="fw-semibold">
+                2/3 repayment rule:
+                {{ topUpRule.passed ? "Passed" : "Not yet passed" }}
+              </div>
+              <div>
+                Repaid:
+                <strong>{{ fmt(topUpRule.repaid_amount || 0) }}</strong> RWF
+                /
+                Required:
+                <strong>{{ fmt(topUpRule.required_amount || 0) }}</strong> RWF
+                —
+                {{ topUpRule.repaid_percent || 0 }}%
+                of base loan repaid.
+              </div>
+            </div>
+
+            <!-- Form -->
+            <div class="border rounded-3 p-3">
+              <div class="fw-semibold mb-2">New refinanced loan</div>
+
+              <div class="row g-2">
+                <div class="col-md-6">
+                  <label class="form-label small text-muted mb-1">
+                    New loan total / Requested total
+                  </label>
+                  <input
+                    v-model.number="form.requested_total"
+                    type="number"
+                    min="1"
+                    step="1"
+                    class="form-control form-control-sm"
+                    placeholder="Example: 1807500"
+                  />
+                  <div class="form-text">
+                    Must be greater than base outstanding.
+                  </div>
+                </div>
+
+                <div class="col-md-6">
+                  <label class="form-label small text-muted mb-1">
+                    Duration months
+                  </label>
+                  <input
+                    v-model.number="form.duration_months"
+                    type="number"
+                    min="1"
+                    max="120"
+                    class="form-control form-control-sm"
+                  />
+                  <div class="form-text">
+                    {{ rateHelpText }}
+                  </div>
+                </div>
+              </div>
+
+              <div class="row g-2 mt-2">
+                <div class="col-md-6">
+                  <label class="form-label small text-muted mb-1">
+                    Default interest rate
+                  </label>
+                  <input
+                    :value="autoRate"
+                    type="number"
+                    class="form-control form-control-sm"
+                    readonly
+                  />
+                  <div class="form-text">
+                    Calculated from this group’s rules.
+                  </div>
+                </div>
+
+                <div class="col-md-6">
+                  <label class="form-label small text-muted mb-1">
+                    Interest basis
+                  </label>
+                  <input
+                    value="Once-off upfront"
+                    type="text"
+                    class="form-control form-control-sm"
+                    readonly
+                  />
+                  <div class="form-text">
+                    Backend confirms the final rate during creation.
+                  </div>
+                </div>
+              </div>
+
+              <div
+                v-if="manualInterestAllowed"
+                class="border rounded-3 p-3 mt-3 bg-light"
               >
-                {{ preview.allowed ? "Eligible" : "Not eligible" }}
-              </span>
+                <div class="form-check form-switch">
+                  <input
+                    id="topUpCustomInterest"
+                    v-model="form.use_custom_interest_rate"
+                    class="form-check-input"
+                    type="checkbox"
+                  />
+                  <label
+                    class="form-check-label fw-semibold"
+                    for="topUpCustomInterest"
+                  >
+                    Use custom interest rate for this top-up
+                  </label>
+                </div>
+
+                <div class="small text-muted mt-1">
+                  Leave this off to use the group rate automatically.
+                </div>
+
+                <div v-if="form.use_custom_interest_rate" class="row g-2 mt-2">
+                  <div class="col-md-6">
+                    <label class="form-label small text-muted mb-1">
+                      Custom interest rate (%)
+                    </label>
+                    <input
+                      v-model.number="form.custom_interest_rate"
+                      type="number"
+                      min="0.01"
+                      max="100"
+                      step="0.01"
+                      class="form-control form-control-sm"
+                      placeholder="Example: 7.5"
+                    />
+                  </div>
+
+                  <div class="col-md-6">
+                    <label class="form-label small text-muted mb-1">
+                      Default group rate
+                    </label>
+                    <input
+                      :value="`${autoRate}%`"
+                      type="text"
+                      class="form-control form-control-sm"
+                      readonly
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div
+                v-else
+                class="alert alert-light border py-2 small mt-3 mb-0"
+              >
+                <i class="bi bi-info-circle me-1"></i>
+                Manual interest override is disabled in this group’s rules.
+              </div>
+
+              <div class="mt-2">
+                <label class="form-label small text-muted mb-1">
+                  Rate notes
+                </label>
+                <textarea
+                  v-model="form.rate_notes"
+                  class="form-control form-control-sm"
+                  rows="2"
+                  placeholder="Optional note..."
+                ></textarea>
+              </div>
+            </div>
+
+            <!-- Local calculation -->
+            <div class="border rounded-3 p-3 bg-light mt-3 small">
+              <div class="fw-semibold mb-2">Calculation Preview</div>
+
+              <div class="row g-2">
+                <div class="col-md-4">
+                  <div class="text-muted">New loan total</div>
+                  <div class="fw-bold">
+                    {{ fmt(requestedTotal) }} RWF
+                  </div>
+                </div>
+
+                <div class="col-md-4">
+                  <div class="text-muted">Base outstanding to close</div>
+                  <div class="fw-bold text-danger">
+                    {{ fmt(baseOutstanding) }} RWF
+                  </div>
+                </div>
+
+                <div class="col-md-4">
+                  <div class="text-muted">Gross cash-out before interest</div>
+                  <div class="fw-bold text-primary">
+                    {{ fmt(grossCashOut) }} RWF
+                  </div>
+                </div>
+
+                <div class="col-md-4">
+                  <div class="text-muted">Once-off interest</div>
+                  <div class="fw-bold text-warning">
+                    {{ fmt(interestAmount) }} RWF
+                  </div>
+                  <div class="text-muted mini-note">
+                    Rate used: {{ effectiveRate }}%
+                  </div>
+                </div>
+
+                <div class="col-md-4">
+                  <div class="text-muted">Net cash given to member</div>
+                  <div class="fw-bold text-success">
+                    {{ fmt(netCashOut) }} RWF
+                  </div>
+                </div>
+
+                <div class="col-md-4">
+                  <div class="text-muted">Monthly installment</div>
+                  <div class="fw-bold">
+                    {{ fmt(monthlyInstallment) }} RWF
+                  </div>
+                </div>
+              </div>
+
+              <div class="alert alert-info py-2 mt-3 mb-0">
+                Interest is estimated once:
+                <strong>{{ fmt(requestedTotal) }} × {{ effectiveRate }}%</strong>
+                =
+                <strong>{{ fmt(interestAmount) }} RWF</strong>.
+                It is not multiplied by number of years. Backend group rules confirm the final pricing.
+              </div>
+            </div>
+
+            <!-- Exception -->
+            <div
+              v-if="canRequestException"
+              class="border rounded-3 p-3 mt-3"
+            >
+              <div class="form-check">
+                <input
+                  v-model="form.override_top_up_rule"
+                  class="form-check-input"
+                  type="checkbox"
+                  id="overrideTopUpRule"
+                />
+                <label class="form-check-label fw-semibold" for="overrideTopUpRule">
+                  Approve exception to 2/3 repayment rule
+                </label>
+              </div>
+
+              <div class="small text-muted mt-1">
+                Use only when finance/committee has approved this top-up even
+                though the base loan has not reached the repayment threshold.
+              </div>
+
+              <textarea
+                v-if="form.override_top_up_rule"
+                v-model="form.override_reason"
+                class="form-control form-control-sm mt-2"
+                rows="2"
+                placeholder="Explain why this exception is approved..."
+              ></textarea>
             </div>
 
             <div
-              class="mt-1"
-              :class="preview.allowed ? 'text-muted' : 'text-danger'"
+              v-if="validationMessage"
+              class="alert alert-warning py-2 mt-3 small"
             >
-              <span v-if="preview.allowed">Eligible for top-up refinance.</span>
-              <span v-else>
-                Not eligible: {{ preview.reason || "—" }}
-              </span>
+              <i class="bi bi-exclamation-triangle me-1"></i>
+              {{ validationMessage }}
             </div>
+          </template>
 
-            <div class="row g-2 mt-2">
-              <div class="col-6">
-                <div class="text-muted">Max new loan total allowed</div>
-                <div class="fw-semibold">
-                  {{ fmt(maxNewTotalAllowed) }} RWF
-                </div>
-              </div>
-
-              <div class="col-6">
-                <div class="text-muted">Base outstanding to clear</div>
-                <div class="fw-semibold">
-                  {{ fmt(baseOutstanding) }} RWF
-                </div>
-              </div>
-
-              <div class="col-6">
-                <div class="text-muted">Max cash-out</div>
-                <div class="fw-semibold">
-                  {{ fmt(maxCashOut) }} RWF
-                </div>
-              </div>
-
-              <div class="col-6">
-                <div class="text-muted">New due date</div>
-                <div class="fw-semibold">{{ dueDate || "—" }}</div>
-              </div>
-
-              <div class="col-6" v-if="Number(form.requested_total || 0) > 0">
-                <div class="text-muted">Cash-out computed</div>
-                <div class="fw-semibold">
-                  {{ fmt(cashOut) }} RWF
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 2/3 repayment rule -->
-          <div
-            v-if="topUpRepaymentRule"
-            class="border rounded-3 p-3 mt-3"
-            :class="topUpRulePassed ? 'bg-success-subtle' : 'bg-warning-subtle'"
-          >
-            <div class="d-flex justify-content-between align-items-start gap-2">
-              <div>
-                <div class="fw-semibold">Top-up repayment rule</div>
-                <div class="small text-muted">
-                  Member must have repaid at least
-                  <strong>{{ fmtPercent(topUpRequiredPercent) }}%</strong>
-                  of the base loan.
-                </div>
-              </div>
-
-              <span
-                class="badge"
-                :class="topUpRulePassed ? 'text-bg-success' : 'text-bg-warning'"
-              >
-                {{ topUpRulePassed ? "Passed" : "Exception required" }}
-              </span>
-            </div>
-
-            <div class="row g-2 mt-2 small">
-              <div class="col-6">
-                <div class="text-muted">Required amount</div>
-                <div class="fw-semibold">
-                  {{ fmt(topUpRequiredAmount) }} RWF
-                </div>
-              </div>
-
-              <div class="col-6">
-                <div class="text-muted">Repaid so far</div>
-                <div class="fw-semibold">
-                  {{ fmt(topUpRepaidAmount) }} RWF
-                </div>
-              </div>
-
-              <div class="col-6">
-                <div class="text-muted">Required percent</div>
-                <div class="fw-semibold">
-                  {{ fmtPercent(topUpRequiredPercent) }}%
-                </div>
-              </div>
-
-              <div class="col-6">
-                <div class="text-muted">Repaid percent</div>
-                <div
-                  class="fw-semibold"
-                  :class="topUpRulePassed ? 'text-success' : 'text-danger'"
-                >
-                  {{ fmtPercent(topUpRepaidPercent) }}%
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Exception approval -->
-          <div
-            v-if="canRequestTopUpException"
-            class="border rounded-3 p-3 mt-3 bg-light"
-          >
-            <div class="form-check">
-              <input
-                id="overrideTopUpRule"
-                v-model="form.override_top_up_rule"
-                class="form-check-input"
-                type="checkbox"
-              />
-
-              <label class="form-check-label fw-semibold" for="overrideTopUpRule">
-                Approve this top-up as an exception
-              </label>
-            </div>
-
-            <div class="small text-muted mt-1">
-              Use this only when the committee or admin approves a special case,
-              even though the member has not repaid 2/3 of the base loan.
-            </div>
-
-            <div v-if="form.override_top_up_rule" class="mt-3">
-              <label class="form-label small text-muted mb-1">
-                Exception reason <span class="text-danger">*</span>
-              </label>
-
-              <textarea
-                v-model.trim="form.override_reason"
-                class="form-control form-control-sm"
-                rows="3"
-                placeholder="Example: Approved by committee due to emergency case."
-              ></textarea>
-
-              <div
-                v-if="
-                  String(form.override_reason || '').trim().length > 0 &&
-                  String(form.override_reason || '').trim().length < 3
-                "
-                class="form-text text-danger"
-              >
-                Please provide a clear reason.
-              </div>
-            </div>
-          </div>
-
-          <!-- Form -->
-          <div class="row g-2 mt-3">
-            <div class="col-6">
-              <label class="form-label small text-muted mb-1">
-                New loan total (RWF)
-              </label>
-              <input
-                v-model.number="form.requested_total"
-                type="number"
-                min="0"
-                class="form-control form-control-sm"
-                :max="maxNewTotalAllowed > 0 ? maxNewTotalAllowed : null"
-              />
-
-              <div class="small text-muted mt-1" v-if="preview">
-                Must be &gt; outstanding
-                (<strong>{{ fmt(baseOutstanding) }}</strong>) • Max:
-                <strong>{{ fmt(maxNewTotalAllowed) }}</strong> RWF
-              </div>
-
-              <div
-                class="small text-danger mt-1"
-                v-if="
-                  baseOutstanding > 0 &&
-                  Number(form.requested_total || 0) > 0 &&
-                  Number(form.requested_total || 0) <= baseOutstanding
-                "
-              >
-                New loan total must be greater than outstanding.
-              </div>
-
-              <div
-                class="small text-danger mt-1"
-                v-if="
-                  maxNewTotalAllowed > 0 &&
-                  Number(form.requested_total || 0) > maxNewTotalAllowed
-                "
-              >
-                New loan total exceeds allowed maximum.
-              </div>
-            </div>
-
-            <div class="col-6">
-              <label class="form-label small text-muted mb-1">
-                Installments (months)
-              </label>
-              <input
-                v-model.number="form.duration_months"
-                type="number"
-                min="1"
-                max="36"
-                class="form-control form-control-sm"
-              />
-
-              <div class="small text-muted mt-1">
-                Due date will be: <strong>{{ dueDate || "—" }}</strong>
-              </div>
-
-              <div
-                class="small text-danger mt-1"
-                v-if="Number(form.duration_months || 0) > 36"
-              >
-                Maximum repayment period for top-up is 36 months.
-              </div>
-            </div>
-          </div>
-
-          <!-- Automatic interest -->
-          <div class="border rounded-3 p-3 mt-3 bg-light">
-            <div class="d-flex justify-content-between align-items-start gap-2">
-              <div>
-                <div class="fw-semibold">Automatic interest rate</div>
-                <div class="small text-muted">
-                  The rate is based on the repayment period selected.
-                </div>
-              </div>
-
-              <span class="badge text-bg-primary">
-                {{ Number(form.interest_rate || 0) }}% per year
-              </span>
-            </div>
-
-            <div class="row g-2 mt-2 small">
-              <div class="col-6">
-                <div class="text-muted">Repayment period</div>
-                <div class="fw-semibold">
-                  {{ Number(form.duration_months || 0) }} month(s)
-                </div>
-              </div>
-
-              <div class="col-6">
-                <div class="text-muted">Rate category</div>
-                <div class="fw-semibold">
-                  {{ autoInterestYearLabel(form.duration_months) }}
-                </div>
-              </div>
-
-              <div class="col-6">
-                <div class="text-muted">Interest basis</div>
-                <div class="fw-semibold">Per year</div>
-              </div>
-
-              <div class="col-6">
-                <div class="text-muted">Applied rate</div>
-                <div class="fw-semibold">
-                  {{ Number(form.interest_rate || 0) }}%
-                </div>
-              </div>
-            </div>
-
-            <div class="small text-muted mt-2">
-              Rate rules: 1 year = 5%, 2 years = 6%, 3 years = 9%.
-            </div>
-          </div>
-
-          <div class="mt-2">
-            <label class="form-label small text-muted mb-1">
-              Rate notes
-            </label>
-            <textarea
-              v-model="form.rate_notes"
-              class="form-control form-control-sm"
-              rows="2"
-              placeholder="Optional note. Automatic rate note will be added if left empty."
-            />
-          </div>
-
-          <!-- Summary -->
-          <div class="small text-muted mt-3">
-            This creates a <strong>new loan</strong>
-            (principal = <strong>New loan total</strong>).
-            The system clears the base outstanding internally, and the member receives
-            the difference as <strong>cash-out</strong>.
+          <div v-else class="text-muted text-center py-4">
+            No base loan selected.
           </div>
         </div>
 
@@ -332,21 +343,19 @@
           <button
             class="btn btn-outline-secondary btn-sm"
             data-bs-dismiss="modal"
-            :disabled="submitting"
+            :disabled="saving"
           >
             Close
           </button>
 
           <button
-            class="btn btn-success btn-sm"
+            class="btn btn-primary btn-sm"
             @click="submit"
-            :disabled="submitting || !loan || !canSubmit"
+            :disabled="saving || !canSubmit"
           >
-            <span
-              v-if="submitting"
-              class="spinner-border spinner-border-sm me-2"
-            ></span>
-            Create New Loan
+            <span v-if="saving" class="spinner-border spinner-border-sm me-2"></span>
+            <i v-else class="bi bi-plus-square me-1"></i>
+            Create Top-up
           </button>
         </div>
       </div>
@@ -358,29 +367,48 @@
 import { loanService } from "@/services/loanService";
 import { formatService } from "@/services/formatService";
 import { uiService } from "@/services/uiService";
+import { getGroupRules } from "@/services/groupRules";
 
 export default {
   name: "TopUpModal",
+
+  props: {
+    modalId: {
+      type: String,
+      default: "topUpModal",
+    },
+  },
+
+  emits: ["created"],
 
   data() {
     return {
       loan: null,
       preview: null,
       loadingPreview: false,
-      submitting: false,
+      loadingRules: false,
+      rulesLoaded: false,
+      saving: false,
       error: "",
       success: "",
-      debounceT: null,
+
+      groupRules: {
+        loan_duration_months: 12,
+        loan_default_repayment_mode: "installment",
+        loan_interest_policy: "duration_based",
+        loan_allow_manual_interest_rate: false,
+        loan_interest_rate_1_year: 5,
+        loan_interest_rate_2_years: 6,
+        loan_interest_rate_3_years: 9,
+        loan_interest_default_rate: 9,
+      },
 
       form: {
         requested_total: "",
         duration_months: 12,
-
-        interest_rate: 5,
-        interest_basis: "per_year",
-        interest_term_months: null,
+        use_custom_interest_rate: false,
+        custom_interest_rate: "",
         rate_notes: "",
-
         override_top_up_rule: false,
         override_reason: "",
       },
@@ -388,308 +416,365 @@ export default {
   },
 
   computed: {
+    previewData() {
+      return this.preview?.data || this.preview || {};
+    },
+
+    previewEligibility() {
+      return this.previewData?.eligibility || {};
+    },
+
+    topUpRule() {
+      return this.previewEligibility?.top_up_repayment_rule || null;
+    },
+
     baseOutstanding() {
-      const v =
-        this.preview?.data?.eligibility?.base_outstanding ??
-        this.preview?.data?.loan?.outstanding_balance ??
-        null;
-
-      if (v == null) return Number(this.outstandingOf(this.loan) || 0);
-      return Number(v || 0);
-    },
-
-    maxNewTotalAllowed() {
-      return Number(this.preview?.data?.eligibility?.max_new_total_allowed ?? 0);
-    },
-
-    maxCashOut() {
-      const maxTotal = this.maxNewTotalAllowed;
-      const base = this.baseOutstanding;
-
-      if (maxTotal <= 0 || base <= 0) return 0;
-
-      return Math.max(0, Math.round((maxTotal - base) * 100) / 100);
-    },
-
-    cashOut() {
-      const base = this.baseOutstanding;
-      const total = Number(this.form.requested_total || 0);
-
-      if (base <= 0 || total <= 0) return 0;
-
-      return Math.max(0, Math.round((total - base) * 100) / 100);
-    },
-
-    dueDate() {
-      const months = Math.max(1, Number(this.form.duration_months || 0));
-
-      if (!months) return null;
-
-      const d = new Date();
-      d.setMonth(d.getMonth() + months);
-
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, "0");
-      const day = String(d.getDate()).padStart(2, "0");
-
-      return `${y}-${m}-${day}`;
-    },
-
-    topUpRepaymentRule() {
-      return (
-        this.preview?.data?.eligibility?.top_up_repayment_rule ||
-        this.preview?.eligibility?.top_up_repayment_rule ||
-        null
+      return Number(
+        this.previewEligibility?.base_outstanding ??
+          this.previewData?.loan?.outstanding_balance ??
+          this.loan?.outstanding_balance ??
+          this.loan?.outstanding?.total ??
+          0
       );
     },
 
-    topUpRulePassed() {
-      return !!this.topUpRepaymentRule?.passed;
+    maxNewTotalAllowed() {
+      return Number(
+        this.previewEligibility?.max_new_total_allowed ??
+          this.previewEligibility?.headroom ??
+          0
+      );
     },
 
-    canRequestTopUpException() {
-      return !!this.topUpRepaymentRule && !this.topUpRulePassed;
+    cashOutHeadroom() {
+      return Number(
+        this.previewEligibility?.cash_out_headroom ??
+          Math.max(0, this.maxNewTotalAllowed - this.baseOutstanding)
+      );
     },
 
-    topUpRequiredPercent() {
-      return Number(this.topUpRepaymentRule?.required_percent || 66.67);
+    canRequestException() {
+      return !!this.previewEligibility?.can_request_exception;
     },
 
-    topUpRepaidPercent() {
-      return Number(this.topUpRepaymentRule?.repaid_percent || 0);
+    requestedTotal() {
+      return Number(this.form.requested_total || 0);
     },
 
-    topUpRequiredAmount() {
-      return Number(this.topUpRepaymentRule?.required_amount || 0);
+    durationMonths() {
+      return Math.max(1, Number(this.form.duration_months || 1));
     },
 
-    topUpRepaidAmount() {
-      return Number(this.topUpRepaymentRule?.repaid_amount || 0);
+    autoRate() {
+      return this.rateForDuration(this.durationMonths);
+    },
+
+    manualInterestAllowed() {
+      const value = this.groupRules.loan_allow_manual_interest_rate;
+
+      return value === true || value === 1 || value === "1" || value === "true";
+    },
+
+    usingCustomInterest() {
+      return (
+        this.manualInterestAllowed &&
+        this.form.use_custom_interest_rate &&
+        Number(this.form.custom_interest_rate || 0) > 0
+      );
+    },
+
+    effectiveRate() {
+      if (this.usingCustomInterest) {
+        return Number(this.form.custom_interest_rate || 0);
+      }
+
+      return this.autoRate;
+    },
+
+    rateHelpText() {
+      const r1 = Number(this.groupRules.loan_interest_rate_1_year || 0);
+      const r2 = Number(this.groupRules.loan_interest_rate_2_years || 0);
+      const r3 = Number(this.groupRules.loan_interest_rate_3_years || 0);
+      const rd = Number(this.groupRules.loan_interest_default_rate || 0);
+
+      return `Group rates: up to 12 months = ${r1}%, up to 24 months = ${r2}%, up to 36 months = ${r3}%, above 36 months = ${rd}%.`;
+    },
+
+    interestAmount() {
+      if (this.requestedTotal <= 0 || this.effectiveRate <= 0) return 0;
+      return Math.round(this.requestedTotal * (this.effectiveRate / 100) * 100) / 100;
+    },
+
+    grossCashOut() {
+      return Math.max(
+        0,
+        Math.round((this.requestedTotal - this.baseOutstanding) * 100) / 100
+      );
+    },
+
+    netCashOut() {
+      return Math.max(
+        0,
+        Math.round((this.grossCashOut - this.interestAmount) * 100) / 100
+      );
+    },
+
+    monthlyInstallment() {
+      if (this.requestedTotal <= 0) return 0;
+      return Math.round((this.requestedTotal / this.durationMonths) * 100) / 100;
+    },
+
+    validationMessage() {
+      if (!this.loan?.id) return "No base loan selected.";
+      if (this.requestedTotal <= 0) return "Enter the new loan total.";
+      if (this.requestedTotal <= this.baseOutstanding) {
+        return "New loan total must be greater than the base outstanding balance.";
+      }
+      if (this.maxNewTotalAllowed > 0 && this.requestedTotal > this.maxNewTotalAllowed) {
+        return "Requested total exceeds the maximum new total allowed.";
+      }
+      if (this.durationMonths <= 0 || this.durationMonths > 120) {
+        return "Duration must be between 1 and 120 months.";
+      }
+      if (
+        this.manualInterestAllowed &&
+        this.form.use_custom_interest_rate &&
+        Number(this.form.custom_interest_rate || 0) <= 0
+      ) {
+        return "Enter a valid custom interest rate.";
+      }
+      if (this.effectiveRate <= 0) {
+        return "No interest rate is available for this duration.";
+      }
+      if (this.canRequestException && !this.topUpRule?.passed) {
+        if (!this.form.override_top_up_rule) {
+          return "This top-up does not pass the 2/3 repayment rule. Approve an exception or reduce/change the request.";
+        }
+
+        if (String(this.form.override_reason || "").trim().length < 3) {
+          return "Exception reason is required.";
+        }
+      }
+
+      return "";
     },
 
     canSubmit() {
-      const total = Number(this.form.requested_total || 0);
-
-      if (total <= 0) return false;
-
-      const base = this.baseOutstanding;
-
-      if (base > 0 && total <= base) return false;
-
-      const maxTotal = this.maxNewTotalAllowed;
-
-      if (maxTotal > 0 && total > maxTotal) return false;
-
-      const months = Number(this.form.duration_months || 0);
-
-      if (months <= 0) return false;
-      if (months > 36) return false;
-
-      const autoRate = this.autoInterestRateByDuration(months);
-
-      if (autoRate <= 0) return false;
-
-      /*
-       * If preview is allowed, submit normally.
-       * If preview is blocked only because of the 2/3 rule,
-       * allow submit only when exception is checked and reason is provided.
-       */
-      if (this.preview?.allowed) {
-        return true;
-      }
-
-      if (this.canRequestTopUpException) {
-        if (!this.form.override_top_up_rule) return false;
-
-        return String(this.form.override_reason || "").trim().length >= 3;
-      }
-
-      return false;
+      return !this.validationMessage && !this.saving;
     },
   },
 
   watch: {
     "form.requested_total"() {
-      this.debouncedPreview();
+      this.loadPreviewDebounced();
     },
 
     "form.duration_months"() {
-      this.syncAutomaticInterest();
+      this.form.requested_total = this.form.requested_total;
+    },
+
+    "form.use_custom_interest_rate"() {
+      if (!this.form.use_custom_interest_rate) {
+        this.form.custom_interest_rate = "";
+      }
     },
   },
 
   methods: {
-    fmt(n) {
-      return formatService.money(n);
+    fmt(value) {
+      return formatService.money(value);
     },
 
-    fmtPercent(n) {
-      return Number(n || 0).toLocaleString(undefined, {
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 2,
-      });
-    },
+    async loadRules() {
+      if (this.loadingRules) return;
 
-    niceDate(dt) {
-      return formatService.niceDate(dt);
-    },
+      this.loadingRules = true;
 
-    outstandingOf(loan) {
-      const o = Number(loan?.outstanding?.total ?? 0);
+      try {
+        const res = await getGroupRules();
+        const rules = res.data?.data || {};
 
-      if (o > 0) return o;
+        this.groupRules = {
+          ...this.groupRules,
+          ...rules,
+          loan_duration_months: Number(
+            rules.loan_duration_months ||
+              this.groupRules.loan_duration_months ||
+              12,
+          ),
+          loan_default_repayment_mode:
+            rules.loan_default_repayment_mode ||
+            this.groupRules.loan_default_repayment_mode ||
+            "installment",
+          loan_allow_manual_interest_rate:
+            rules.loan_allow_manual_interest_rate ??
+            this.groupRules.loan_allow_manual_interest_rate,
+          loan_interest_rate_1_year: Number(
+            rules.loan_interest_rate_1_year || 0,
+          ),
+          loan_interest_rate_2_years: Number(
+            rules.loan_interest_rate_2_years || 0,
+          ),
+          loan_interest_rate_3_years: Number(
+            rules.loan_interest_rate_3_years || 0,
+          ),
+          loan_interest_default_rate: Number(
+            rules.loan_interest_default_rate || 0,
+          ),
+        };
 
-      if (loan?.outstanding_balance != null) {
-        return Number(loan.outstanding_balance || 0);
+        this.rulesLoaded = true;
+      } catch (e) {
+        this.error =
+          e?.response?.data?.message ||
+          "Failed to load group loan rules. Defaults will be used.";
+      } finally {
+        this.loadingRules = false;
       }
-
-      return Number(loan?.total_payable ?? 0);
     },
 
-    autoInterestRateByDuration(months) {
-      const m = Math.max(1, Number(months || 1));
-      const years = Math.ceil(m / 12);
+    rateForDuration(months) {
+      const m = Number(months || 0);
 
-      if (years <= 1) return 5;
-      if (years === 2) return 6;
+      if (m <= 0) return 0;
+      if (m <= 12)
+        return Number(this.groupRules.loan_interest_rate_1_year || 0);
+      if (m <= 24)
+        return Number(this.groupRules.loan_interest_rate_2_years || 0);
+      if (m <= 36)
+        return Number(this.groupRules.loan_interest_rate_3_years || 0);
 
-      return 9;
+      return Number(this.groupRules.loan_interest_default_rate || 0);
     },
 
-    autoInterestYearLabel(months) {
-      const m = Math.max(1, Number(months || 1));
-      const years = Math.ceil(m / 12);
+    async open(loan) {
+      await this.loadRules();
 
-      if (years <= 1) return "1 year";
-      if (years === 2) return "2 years";
+      this.loan = loan;
+      this.error = "";
+      this.success = "";
+      this.preview = null;
+      this.saving = false;
 
-      return "3 years";
+      this.form = {
+        requested_total: "",
+        duration_months:
+          Number(loan?.duration_months || this.groupRules.loan_duration_months || 12) ||
+          12,
+        use_custom_interest_rate: false,
+        custom_interest_rate: "",
+        rate_notes: "",
+        override_top_up_rule: false,
+        override_reason: "",
+      };
+
+      uiService.showModal(this.modalId);
+
+      await this.loadPreview();
+
+      /*
+       * Helpful default:
+       * base outstanding + available cash-out headroom, but not below base outstanding.
+       */
+      if (this.maxNewTotalAllowed > this.baseOutstanding) {
+        this.form.requested_total = this.maxNewTotalAllowed;
+        await this.loadPreview();
+      }
     },
 
-    syncAutomaticInterest() {
-      const months = Number(this.form.duration_months || 1);
+    loadPreviewDebounced() {
+      clearTimeout(this.previewTimer);
 
-      this.form.interest_rate = this.autoInterestRateByDuration(months);
-      this.form.interest_basis = "per_year";
-      this.form.interest_term_months = null;
-    },
-
-    automaticRateNote() {
-      return `Automatic rate based on repayment period: ${this.autoInterestYearLabel(
-        this.form.duration_months
-      )}.`;
-    },
-
-    debouncedPreview() {
-      if (!this.loan?.id) return;
-
-      if (this.debounceT) clearTimeout(this.debounceT);
-
-      this.debounceT = setTimeout(() => {
-        const requestedTotal = Number(this.form.requested_total || 0);
-
-        this.fetchPreview({
-          requested_total: requestedTotal > 0 ? requestedTotal : undefined,
-        });
+      this.previewTimer = setTimeout(() => {
+        this.loadPreview();
       }, 350);
     },
 
-    async fetchPreview(params = {}) {
+    async loadPreview() {
+      if (!this.loan?.id) return;
+
       this.loadingPreview = true;
 
       try {
+        const params = {};
+
+        if (this.requestedTotal > 0) {
+          params.requested_total = this.requestedTotal;
+        }
+
+        params.duration_months = this.durationMonths;
+
+        if (this.usingCustomInterest) {
+          params.interest_rate = Number(this.form.custom_interest_rate || 0);
+          params.interest_basis = "per_term";
+          params.interest_term_months = this.durationMonths;
+        }
+
         this.preview = await loanService.topUpPreview(this.loan.id, params);
+        this.error = "";
       } catch (e) {
-        this.preview = {
-          allowed: false,
-          reason: e?.response?.data?.message || "Failed to load preview.",
-          data: null,
-        };
+        this.preview =
+          e?.response?.data || {
+            allowed: false,
+            reason: e?.response?.data?.message || "Failed to load top-up preview.",
+            data: {},
+          };
+
+        this.error = this.preview?.message || this.preview?.reason || "";
       } finally {
         this.loadingPreview = false;
       }
     },
 
-    async open(loan) {
-      this.loan = loan;
+    payload() {
+      const payload = {
+        requested_total: this.requestedTotal,
+        duration_months: this.durationMonths,
 
-      this.error = "";
-      this.success = "";
-      this.preview = null;
+        rate_notes: String(this.form.rate_notes || "").trim() || null,
 
-      this.form.requested_total = "";
-      this.form.duration_months = Number(loan?.duration_months || 12);
+        override_top_up_rule: !!this.form.override_top_up_rule,
+        override_reason: this.form.override_top_up_rule
+          ? String(this.form.override_reason || "").trim()
+          : null,
+      };
 
-      this.form.interest_basis = "per_year";
-      this.form.interest_term_months = null;
-      this.form.rate_notes = "";
+      if (this.usingCustomInterest) {
+        payload.interest_rate = Number(this.form.custom_interest_rate || 0);
+        payload.interest_basis = "per_term";
+        payload.interest_term_months = this.durationMonths;
+      }
 
-      this.form.override_top_up_rule = false;
-      this.form.override_reason = "";
-
-      this.syncAutomaticInterest();
-
-      await this.fetchPreview();
-
-      uiService.showModal("topUpModal");
+      return payload;
     },
 
     async submit() {
       this.error = "";
       this.success = "";
 
-      if (!this.loan?.id) return;
-
       if (!this.canSubmit) {
-        if (this.canRequestTopUpException && !this.form.override_top_up_rule) {
-          this.error =
-            "This member has not repaid 2/3 of the base loan. Approve as an exception or wait until the member qualifies.";
-          return;
-        }
-
-        if (
-          this.form.override_top_up_rule &&
-          String(this.form.override_reason || "").trim().length < 3
-        ) {
-          this.error = "Exception reason is required.";
-          return;
-        }
-
-        this.error = "Please fix the form values.";
+        this.error = this.validationMessage;
         return;
       }
 
-      this.syncAutomaticInterest();
-
-      this.submitting = true;
+      this.saving = true;
 
       try {
-        const customNote = String(this.form.rate_notes || "").trim();
+        const result = await loanService.topUp(this.loan.id, this.payload());
 
-        const res = await loanService.topUp(this.loan.id, {
-          requested_total: Number(this.form.requested_total || 0),
-          duration_months: Number(this.form.duration_months || 1),
+        this.success = result?.message || "Top-up created successfully.";
+        this.$emit("created", result);
 
-          interest_rate: this.autoInterestRateByDuration(this.form.duration_months),
-          interest_basis: "per_year",
-          interest_term_months: null,
-          rate_notes: customNote || this.automaticRateNote(),
-
-          override_top_up_rule: !!this.form.override_top_up_rule,
-          override_reason: this.form.override_top_up_rule
-            ? String(this.form.override_reason || "").trim()
-            : null,
-        });
-
-        this.success = res?.message || "Top-up refinance created.";
-        this.$emit("created", res);
-
-        uiService.hideModal("topUpModal");
+        setTimeout(() => {
+          uiService.hideModal(this.modalId);
+        }, 500);
       } catch (e) {
         this.error =
-          e?.response?.data?.message || "Failed to create top-up refinance.";
+          e?.response?.data?.message ||
+          Object.values(e?.response?.data?.errors || {})?.flat()?.[0] ||
+          "Failed to create top-up.";
       } finally {
-        this.submitting = false;
+        this.saving = false;
       }
     },
   },
@@ -698,6 +783,13 @@ export default {
 
 <style scoped>
 .modal-rounded {
-  border-radius: 16px;
+  border-radius: 1rem;
+  overflow: hidden;
+}
+
+.form-control,
+.form-select,
+.btn {
+  border-radius: 0.65rem;
 }
 </style>

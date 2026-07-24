@@ -1,26 +1,53 @@
 <template>
   <div class="container-fluid py-3 py-md-4 payroll-page">
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <!-- Header -->
+    <div
+      class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3"
+    >
       <div>
         <h3 class="fw-bold mb-1">Contributions & Repayments</h3>
+
         <div class="text-muted small">
-          Generate, review, adjust, post and rollback monthly payroll contribution batches.
+          Generate, review, adjust, post and roll back monthly payroll batches.
         </div>
       </div>
 
-      <button class="btn btn-primary" @click="openGenerateModal">
-        <i class="bi bi-plus-circle me-2"></i>Generate Draft
+      <button
+        class="btn btn-primary"
+        :disabled="loadingFinancialYears || financialYears.length === 0"
+        @click="openGenerateModal"
+      >
+        <i class="bi bi-plus-circle me-2"></i>
+        Generate Draft
       </button>
     </div>
 
-    <div v-if="error" class="alert alert-danger">{{ error }}</div>
-    <div v-if="success" class="alert alert-success">{{ success }}</div>
+    <div v-if="error" class="alert alert-danger">
+      {{ error }}
+    </div>
+
+    <div v-if="success" class="alert alert-success">
+      {{ success }}
+    </div>
+
+    <div
+      v-if="!loadingFinancialYears && financialYears.length === 0"
+      class="alert alert-warning"
+    >
+      No financial year is available for the active group. Create or activate a
+      financial year before generating payroll.
+    </div>
 
     <!-- Batches -->
     <div class="card shadow-sm border-0 mb-3">
-      <div class="card-header bg-white d-flex justify-content-between">
+      <div
+        class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2"
+      >
         <strong>Payroll Batches</strong>
-        <span class="text-muted small">{{ batchesMeta.total || 0 }} record(s)</span>
+
+        <span class="text-muted small">
+          {{ batchesMeta.total || 0 }} record(s)
+        </span>
       </div>
 
       <div class="card-body p-0">
@@ -29,6 +56,7 @@
             <thead class="table-light">
               <tr>
                 <th>Period</th>
+                <th>Financial Year</th>
                 <th>Status</th>
                 <th>Rows</th>
                 <th>Paid Date</th>
@@ -39,49 +67,80 @@
             </thead>
 
             <tbody>
-              <tr v-for="b in batches" :key="b.id">
-                <td class="fw-semibold">{{ b.period_key }}</td>
+              <tr v-for="batch in batches" :key="batch.id">
+                <td class="fw-semibold">
+                  {{ batch.period_key }}
+                </td>
 
                 <td>
-                  <span class="badge" :class="statusBadge(b.status)">
-                    {{ labelStatus(b.status) }}
+                  {{ batch.financial_year?.year_key || "-" }}
+                </td>
+
+                <td>
+                  <span
+                    class="badge"
+                    :class="statusBadge(batch.status)"
+                  >
+                    {{ labelStatus(batch.status) }}
                   </span>
                 </td>
 
-                <td>{{ b.rows_count || 0 }}</td>
-                <td>{{ niceDate(b.paid_date) }}</td>
-                <td>{{ b.generated_by?.name || "-" }}</td>
-                <td>{{ b.posted_by?.name || "-" }}</td>
+                <td>
+                  {{ batch.rows_count || 0 }}
+                </td>
+
+                <td>
+                  {{ niceDate(batch.paid_date) }}
+                </td>
+
+                <td>
+                  {{ batch.generated_by?.name || "-" }}
+                </td>
+
+                <td>
+                  {{ batch.posted_by?.name || "-" }}
+                </td>
 
                 <td class="text-end">
-                  <button class="btn btn-sm btn-outline-primary" @click="openBatch(b)">
-                    <i class="bi bi-eye me-1"></i>Review
+                  <button
+                    class="btn btn-sm btn-outline-primary"
+                    @click="openBatch(batch)"
+                  >
+                    <i class="bi bi-eye me-1"></i>
+                    Review
                   </button>
 
                   <button
-                    v-if="b.status === 'draft'"
+                    v-if="batch.status === 'draft'"
                     class="btn btn-sm btn-outline-danger ms-1"
-                    @click="deleteBatch(b)"
+                    @click="deleteBatch(batch)"
                   >
-                    <i class="bi bi-trash me-1"></i>Delete
+                    <i class="bi bi-trash me-1"></i>
+                    Delete
                   </button>
 
                   <button
-                    v-if="canRollbackBatch(b)"
+                    v-if="canRollbackBatch(batch)"
                     class="btn btn-sm btn-outline-warning ms-1"
-                    @click="openRollbackModal(b)"
+                    @click="openRollbackModal(batch)"
                   >
-                    <i class="bi bi-arrow-counterclockwise me-1"></i>Rollback
+                    <i class="bi bi-arrow-counterclockwise me-1"></i>
+                    Rollback
                   </button>
                 </td>
               </tr>
 
               <tr v-if="loadingBatches">
-                <td colspan="7" class="text-center text-muted py-4">Loading...</td>
+                <td colspan="8" class="text-center text-muted py-4">
+                  <span
+                    class="spinner-border spinner-border-sm me-2"
+                  ></span>
+                  Loading payroll batches...
+                </td>
               </tr>
 
               <tr v-if="!loadingBatches && batches.length === 0">
-                <td colspan="7" class="text-center text-muted py-4">
+                <td colspan="8" class="text-center text-muted py-4">
                   No payroll batches found.
                 </td>
               </tr>
@@ -90,7 +149,9 @@
         </div>
       </div>
 
-      <div class="card-footer bg-white d-flex justify-content-between align-items-center">
+      <div
+        class="card-footer bg-white d-flex justify-content-between align-items-center"
+      >
         <small class="text-muted">
           Page {{ batchesMeta.current_page || 1 }} /
           {{ batchesMeta.last_page || 1 }}
@@ -99,8 +160,15 @@
         <div class="btn-group">
           <button
             class="btn btn-sm btn-outline-secondary"
-            :disabled="loadingBatches || (batchesMeta.current_page || 1) <= 1"
-            @click="loadBatches((batchesMeta.current_page || 1) - 1)"
+            :disabled="
+              loadingBatches ||
+              (batchesMeta.current_page || 1) <= 1
+            "
+            @click="
+              loadBatches(
+                (batchesMeta.current_page || 1) - 1
+              )
+            "
           >
             Prev
           </button>
@@ -109,9 +177,14 @@
             class="btn btn-sm btn-outline-secondary"
             :disabled="
               loadingBatches ||
-              (batchesMeta.current_page || 1) >= (batchesMeta.last_page || 1)
+              (batchesMeta.current_page || 1) >=
+                (batchesMeta.last_page || 1)
             "
-            @click="loadBatches((batchesMeta.current_page || 1) + 1)"
+            @click="
+              loadBatches(
+                (batchesMeta.current_page || 1) + 1
+              )
+            "
           >
             Next
           </button>
@@ -120,20 +193,42 @@
     </div>
 
     <!-- Batch Review -->
-    <div v-if="selectedBatch" class="card shadow-sm border-0">
-      <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div
+      v-if="selectedBatch"
+      class="card shadow-sm border-0"
+    >
+      <div
+        class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2"
+      >
         <div>
-          <strong>Review Batch: {{ selectedBatch.period_key }}</strong>
+          <strong>
+            Review Batch: {{ selectedBatch.period_key }}
+          </strong>
 
-          <div class="text-muted small">
+          <div class="text-muted small mt-1">
+            Financial year:
+            <strong>
+              {{ selectedBatch.financial_year?.year_key || "-" }}
+            </strong>
+          </div>
+
+          <div class="text-muted small mt-1">
             Status:
-            <span class="badge" :class="statusBadge(selectedBatch.status)">
+            <span
+              class="badge"
+              :class="statusBadge(selectedBatch.status)"
+            >
               {{ labelStatus(selectedBatch.status) }}
             </span>
           </div>
 
-          <div v-if="selectedBatch.status === 'rolled_back'" class="small text-danger mt-1">
-            Rolled back on {{ niceDate(selectedBatch.rolled_back_at) }}
+          <div
+            v-if="selectedBatch.rolled_back_at"
+            class="small text-danger mt-1"
+          >
+            Rollback recorded on
+            {{ niceDateTime(selectedBatch.rolled_back_at) }}
+
             <span v-if="selectedBatch.rollback_reason">
               · Reason: {{ selectedBatch.rollback_reason }}
             </span>
@@ -141,85 +236,181 @@
         </div>
 
         <div class="d-flex flex-wrap gap-2">
-          <button class="btn btn-outline-secondary btn-sm" @click="closeSelectedBatch">
+          <button
+            class="btn btn-outline-secondary btn-sm"
+            @click="closeSelectedBatch"
+          >
             Close
           </button>
 
           <button
+            v-if="isEditableBatch()"
+            class="btn btn-outline-warning btn-sm"
+            :disabled="
+              bulkSkipping ||
+              savingRowId !== null ||
+              zeroEditableRows.length === 0
+            "
+            @click="skipZeroRows"
+          >
+            <span v-if="bulkSkipping">
+              <span
+                class="spinner-border spinner-border-sm me-1"
+              ></span>
+              Skipping...
+            </span>
+
+            <span v-else>
+              <i class="bi bi-skip-forward me-1"></i>
+              Skip Zero Rows
+              <span v-if="zeroEditableRows.length">
+                ({{ zeroEditableRows.length }})
+              </span>
+            </span>
+          </button>
+
+          <button
             class="btn btn-success btn-sm"
-            :disabled="posting || !canPostSelectedBatch"
+            :disabled="
+              posting ||
+              !canPostSelectedBatch ||
+              zeroUnresolvedRows.length > 0
+            "
             @click="postBatch"
           >
-            <span v-if="posting">Posting...</span>
+            <span v-if="posting">
+              <span
+                class="spinner-border spinner-border-sm me-1"
+              ></span>
+              Posting...
+            </span>
+
             <span v-else>
               <i class="bi bi-check2-circle me-1"></i>
-              {{ selectedBatch.status === "partially_posted" ? "Post Remaining Rows" : "Post Batch" }}
+
+              {{
+                selectedBatch.status === "partially_posted"
+                  ? "Post Remaining Rows"
+                  : "Post Batch"
+              }}
             </span>
           </button>
 
           <button
             class="btn btn-outline-warning btn-sm"
-            :disabled="rollingBack || !canRollbackBatch(selectedBatch)"
+            :disabled="
+              rollingBack ||
+              !canRollbackBatch(selectedBatch)
+            "
             @click="openRollbackModal(selectedBatch)"
           >
-            <span v-if="rollingBack">Rolling back...</span>
+            <span v-if="rollingBack">
+              Rolling back...
+            </span>
+
             <span v-else>
-              <i class="bi bi-arrow-counterclockwise me-1"></i>Rollback Posted Rows
+              <i
+                class="bi bi-arrow-counterclockwise me-1"
+              ></i>
+              Rollback Posted Rows
             </span>
           </button>
         </div>
       </div>
 
       <div class="card-body">
-        <div v-if="selectedBatch.status === 'partially_posted'" class="alert alert-info small">
-          Some rows have already been posted. Posted rows are locked, but they can be rolled back individually.
-          Draft, adjusted, failed, and skipped rows can still be reviewed.
+        <div
+          v-if="selectedBatch.status === 'partially_posted'"
+          class="alert alert-info small"
+        >
+          Some rows have already been posted. Posted rows are locked. Draft,
+          adjusted and failed rows can still be reviewed. Posted rows may be
+          rolled back individually.
+        </div>
+
+        <div
+          v-if="zeroUnresolvedRows.length > 0"
+          class="alert alert-warning small"
+        >
+          {{ zeroUnresolvedRows.length }} unresolved row(s) have a zero total.
+          Skip them before posting the batch.
         </div>
 
         <div class="row g-2 mb-3">
           <div class="col-md-3">
             <div class="summary-box">
-              <div class="text-muted small">Rows</div>
-              <strong>{{ summary.rows_count || rows.length || 0 }}</strong>
+              <div class="text-muted small">
+                Rows
+              </div>
+
+              <strong>
+                {{ summary.rows_count || rows.length || 0 }}
+              </strong>
             </div>
           </div>
 
           <div class="col-md-3">
             <div class="summary-box">
-              <div class="text-muted small">Contributions</div>
-              <strong>{{ fmt(summary.contribution_total) }} RWF</strong>
+              <div class="text-muted small">
+                Contributions
+              </div>
+
+              <strong>
+                {{ fmt(summary.contribution_total) }} RWF
+              </strong>
             </div>
           </div>
 
           <div class="col-md-3">
             <div class="summary-box">
-              <div class="text-muted small">Loan Repayments</div>
-              <strong>{{ fmt(summary.loan_repayment_total) }} RWF</strong>
+              <div class="text-muted small">
+                Loan Repayments
+              </div>
+
+              <strong>
+                {{ fmt(summary.loan_repayment_total) }} RWF
+              </strong>
             </div>
           </div>
 
           <div class="col-md-3">
             <div class="summary-box">
-              <div class="text-muted small">Grand Total</div>
-              <strong>{{ fmt(summary.grand_total) }} RWF</strong>
+              <div class="text-muted small">
+                Grand Total
+              </div>
+
+              <strong>
+                {{ fmt(summary.grand_total) }} RWF
+              </strong>
             </div>
           </div>
         </div>
 
         <div class="small text-muted mb-3">
-          Draft: <strong>{{ summary.draft_count || 0 }}</strong> ·
-          Adjusted: <strong>{{ summary.adjusted_count || 0 }}</strong> ·
-          Skipped: <strong>{{ summary.skipped_count || 0 }}</strong> ·
-          Posted: <strong>{{ summary.posted_count || 0 }}</strong> ·
-          Failed: <strong>{{ summary.failed_count || 0 }}</strong> ·
-          Rolled back: <strong>{{ summary.rolled_back_count || 0 }}</strong>
+          Draft:
+          <strong>{{ summary.draft_count || 0 }}</strong>
+          · Adjusted:
+          <strong>{{ summary.adjusted_count || 0 }}</strong>
+          · Skipped:
+          <strong>{{ summary.skipped_count || 0 }}</strong>
+          · Posted:
+          <strong>{{ summary.posted_count || 0 }}</strong>
+          · Failed:
+          <strong>{{ summary.failed_count || 0 }}</strong>
+          · Rolled back:
+          <strong>{{ summary.rolled_back_count || 0 }}</strong>
         </div>
 
         <!-- Review Tools -->
         <div class="review-tools mb-3">
           <div class="row g-2 align-items-end">
             <div class="col-lg-4 col-md-6">
-              <label class="form-label small text-muted mb-1">Search member</label>
+              <label
+                class="form-label small text-muted mb-1"
+              >
+                Search member
+              </label>
+
               <input
                 v-model.trim="reviewSearch"
                 type="text"
@@ -229,35 +420,92 @@
             </div>
 
             <div class="col-lg-4 col-md-6">
-              <label class="form-label small text-muted mb-1">Filter rows</label>
-              <select v-model="reviewFilter" class="form-select form-select-sm">
-                <option value="all">All rows</option>
-                <option value="has_deduction">Has deduction</option>
-                <option value="zero_deduction">Zero deduction</option>
-                <option value="contribution_only">Contribution only</option>
-                <option value="loan_only">Loan only</option>
-                <option value="contribution_and_loan">Contribution + loan</option>
-                <option value="draft">Draft</option>
-                <option value="adjusted">Adjusted</option>
-                <option value="skipped">Skipped</option>
-                <option value="posted">Posted</option>
-                <option value="failed">Failed</option>
-                <option value="rolled_back">Rolled back</option>
+              <label
+                class="form-label small text-muted mb-1"
+              >
+                Filter rows
+              </label>
+
+              <select
+                v-model="reviewFilter"
+                class="form-select form-select-sm"
+              >
+                <option value="all">
+                  All rows
+                </option>
+
+                <option value="has_deduction">
+                  Has deduction
+                </option>
+
+                <option value="zero_deduction">
+                  Zero deduction
+                </option>
+
+                <option value="contribution_only">
+                  Contribution only
+                </option>
+
+                <option value="loan_only">
+                  Loan only
+                </option>
+
+                <option value="contribution_and_loan">
+                  Contribution + loan
+                </option>
+
+                <option value="draft">
+                  Draft
+                </option>
+
+                <option value="adjusted">
+                  Adjusted
+                </option>
+
+                <option value="skipped">
+                  Skipped
+                </option>
+
+                <option value="posted">
+                  Posted
+                </option>
+
+                <option value="failed">
+                  Failed
+                </option>
+
+                <option value="rolled_back">
+                  Rolled back
+                </option>
               </select>
             </div>
 
             <div class="col-lg-4 col-md-12">
-              <div class="d-flex flex-wrap gap-2 justify-content-lg-end">
+              <div
+                class="d-flex flex-wrap gap-2 justify-content-lg-end"
+              >
                 <button
                   class="btn btn-sm"
-                  :class="hideZeroRows ? 'btn-primary' : 'btn-outline-secondary'"
+                  :class="
+                    hideZeroRows
+                      ? 'btn-primary'
+                      : 'btn-outline-secondary'
+                  "
                   @click="hideZeroRows = !hideZeroRows"
                 >
                   <i class="bi bi-funnel me-1"></i>
-                  {{ hideZeroRows ? "Showing Deductions Only" : "Hide Zero Rows" }}
+
+                  {{
+                    hideZeroRows
+                      ? "Showing Deductions Only"
+                      : "Hide Zero Rows"
+                  }}
                 </button>
 
-                <button class="btn btn-sm btn-outline-secondary" @click="resetReviewFilters">
+                <button
+                  class="btn btn-sm btn-outline-secondary"
+                  @click="resetReviewFilters"
+                >
                   Reset
                 </button>
               </div>
@@ -268,23 +516,37 @@
             <div>
               Visible Rows:
               <strong>{{ visibleSummary.rows }}</strong>
-              <span class="text-muted">/ {{ rows.length }}</span>
+              <span class="text-muted">
+                / {{ rows.length }}
+              </span>
             </div>
+
             <div>
               Contributions:
-              <strong>{{ fmt(visibleSummary.contribution) }} RWF</strong>
+              <strong>
+                {{ fmt(visibleSummary.contribution) }} RWF
+              </strong>
             </div>
+
             <div>
               Loans:
-              <strong>{{ fmt(visibleSummary.loan) }} RWF</strong>
+              <strong>
+                {{ fmt(visibleSummary.loan) }} RWF
+              </strong>
             </div>
+
             <div>
               Penalties:
-              <strong>{{ fmt(visibleSummary.penalty) }} RWF</strong>
+              <strong>
+                {{ fmt(visibleSummary.penalty) }} RWF
+              </strong>
             </div>
+
             <div>
               Total:
-              <strong>{{ fmt(visibleSummary.total) }} RWF</strong>
+              <strong>
+                {{ fmt(visibleSummary.total) }} RWF
+              </strong>
             </div>
           </div>
         </div>
@@ -294,14 +556,26 @@
             <thead class="table-light">
               <tr>
                 <th>Member</th>
-                <th class="text-end">Suggested Contribution</th>
-                <th class="text-end">Contribution</th>
-                <th class="text-end">Loan</th>
-                <th class="text-end">Penalty</th>
-                <th class="text-end">Total</th>
+                <th class="text-end">
+                  Suggested Contribution
+                </th>
+                <th class="text-end">
+                  Contribution
+                </th>
+                <th class="text-end">
+                  Loan Repayment
+                </th>
+                <th class="text-end">
+                  Penalty
+                </th>
+                <th class="text-end">
+                  Total
+                </th>
                 <th>Status</th>
-                <th>Notes/Error</th>
-                <th class="text-end">Actions</th>
+                <th>Notes / Details</th>
+                <th class="text-end">
+                  Actions
+                </th>
               </tr>
             </thead>
 
@@ -312,29 +586,59 @@
                 :class="rowClass(row)"
               >
                 <td data-label="Member">
-                  <div class="fw-semibold">{{ row.user?.name || "-" }}</div>
+                  <div class="fw-semibold">
+                    {{ row.user?.name || "-" }}
+                  </div>
+
                   <div class="small text-muted">
-                    {{ row.user?.phone || row.user?.email || "-" }}
+                    {{
+                      row.user?.phone ||
+                      row.user?.email ||
+                      "-"
+                    }}
                   </div>
 
-                  <div v-if="row.status === 'posted'" class="small mt-1">
+                  <div
+                    v-if="row.status === 'posted'"
+                    class="small mt-1"
+                  >
                     <span class="badge text-bg-success">
-                      <i class="bi bi-lock-fill me-1"></i>Posted & locked
+                      <i class="bi bi-lock-fill me-1"></i>
+                      Posted & locked
                     </span>
                   </div>
 
-                  <div v-if="row.status === 'rolled_back'" class="small mt-1">
+                  <div
+                    v-if="row.status === 'rolled_back'"
+                    class="small mt-1"
+                  >
                     <span class="badge text-bg-dark">
-                      <i class="bi bi-arrow-counterclockwise me-1"></i>Rolled back
+                      <i
+                        class="bi bi-arrow-counterclockwise me-1"
+                      ></i>
+                      Rolled back
                     </span>
                   </div>
 
-                  <div v-if="rowTotal(row) <= 0 && !['skipped', 'rolled_back'].includes(row.status)" class="small mt-1">
-                    <span class="badge text-bg-light border">Zero deduction</span>
+                  <div
+                    v-if="
+                      rowTotal(row) <= 0 &&
+                      !['skipped', 'rolled_back'].includes(
+                        row.status
+                      )
+                    "
+                    class="small mt-1"
+                  >
+                    <span class="badge text-bg-light border">
+                      Zero deduction
+                    </span>
                   </div>
                 </td>
 
-                <td data-label="Suggested Contribution" class="text-end text-muted">
+                <td
+                  data-label="Suggested Contribution"
+                  class="text-end text-muted"
+                >
                   {{ fmt(row.suggested_contribution_amount) }}
                 </td>
 
@@ -343,80 +647,173 @@
                     v-model.number="row.contribution_amount"
                     type="number"
                     min="0"
+                    step="0.01"
                     class="form-control form-control-sm text-end"
                     :disabled="!canEditRow(row)"
                     @input="markRowAsAdjusted(row)"
                   />
                 </td>
 
-                <td data-label="Loan">
+                <td data-label="Loan Repayment">
                   <input
                     v-model.number="row.loan_repayment_amount"
                     type="number"
                     min="0"
+                    step="0.01"
                     class="form-control form-control-sm text-end"
                     :disabled="!canEditRow(row)"
                     @input="markRowAsAdjusted(row)"
                   />
+
+                  <div class="small text-muted mt-1">
+                    Suggested:
+                    {{
+                      fmt(
+                        row.suggested_loan_repayment_amount
+                      )
+                    }}
+                    RWF
+                  </div>
+
+                  <div
+                    v-if="row.loan_installment"
+                    class="small text-muted mt-1"
+                  >
+                    Installment
+                    #{{ row.loan_installment.installment_no }}
+                    · Due
+                    {{
+                      niceDate(
+                        row.loan_installment.due_date
+                      )
+                    }}
+                  </div>
+
+                  <div
+                    v-if="row.loan_installment"
+                    class="small text-muted"
+                  >
+                    Outstanding:
+                    {{
+                      fmt(
+                        installmentOutstanding(
+                          row.loan_installment
+                        )
+                      )
+                    }}
+                    RWF
+                  </div>
+
+                  <div
+                    v-if="repaymentAllocations(row).length"
+                    class="allocation-list mt-2"
+                  >
+                    <div class="small fw-semibold">
+                      Posted allocations
+                    </div>
+
+                    <div
+                      v-for="allocation in repaymentAllocations(row)"
+                      :key="allocation.id"
+                      class="allocation-item small text-muted"
+                    >
+                      Installment
+                      #{{
+                        allocation.installment
+                          ?.installment_no || "-"
+                      }}:
+                      {{
+                        fmt(allocation.allocated_amount)
+                      }}
+                      RWF
+                    </div>
+                  </div>
                 </td>
 
                 <td data-label="Penalty">
                   <input
-                    v-model.number="row.penalty_amount"
-                    type="number"
-                    min="0"
+                    :value="fmt(row.penalty_amount)"
+                    type="text"
                     class="form-control form-control-sm text-end"
-                    :disabled="!canEditRow(row)"
-                    @input="markRowAsAdjusted(row)"
+                    disabled
                   />
+
+                  <div class="small text-muted mt-1">
+                    Managed separately
+                  </div>
                 </td>
 
-                <td data-label="Total" class="text-end fw-semibold">
+                <td
+                  data-label="Total"
+                  class="text-end fw-semibold"
+                >
                   {{ fmt(rowTotal(row)) }}
                 </td>
 
                 <td data-label="Status">
-                  <span class="badge" :class="rowStatusBadge(row.status)">
+                  <span
+                    class="badge"
+                    :class="rowStatusBadge(row.status)"
+                  >
                     {{ labelStatus(row.status) }}
                   </span>
                 </td>
 
-                <td data-label="Notes/Error">
+                <td data-label="Notes / Details">
                   <input
                     v-model="row.notes"
                     class="form-control form-control-sm"
                     placeholder="Optional note"
                     :disabled="!canEditRow(row)"
+                    @input="markRowAsAdjusted(row)"
                   />
 
-                  <div v-if="row.source_hint" class="small text-muted mt-1">
+                  <div
+                    v-if="row.source_hint"
+                    class="small text-muted mt-1"
+                  >
                     {{ humanSource(row.source_hint) }}
                   </div>
 
-                  <div v-if="row.error_message" class="small text-danger mt-1">
+                  <div
+                    v-if="row.error_message"
+                    class="small text-danger mt-1"
+                  >
                     {{ row.error_message }}
-                  </div>
-
-                  <div v-if="row.rollback_reason" class="small text-warning mt-1">
-                    Rollback reason: {{ row.rollback_reason }}
                   </div>
                 </td>
 
-                <td data-label="Actions" class="text-end">
+                <td
+                  data-label="Actions"
+                  class="text-end"
+                >
                   <div class="btn-group btn-group-sm">
                     <button
                       v-if="canEditRow(row)"
                       class="btn btn-outline-primary"
-                      :disabled="savingRowId === row.id"
+                      :disabled="
+                        savingRowId === row.id ||
+                        bulkSkipping
+                      "
                       @click="saveRow(row)"
                     >
-                      Save
+                      <span
+                        v-if="savingRowId === row.id"
+                        class="spinner-border spinner-border-sm"
+                      ></span>
+
+                      <span v-else>
+                        Save
+                      </span>
                     </button>
 
                     <button
                       v-if="canSkipRow(row)"
                       class="btn btn-outline-warning"
-                      :disabled="savingRowId === row.id"
+                      :disabled="
+                        savingRowId === row.id ||
+                        bulkSkipping
+                      "
                       @click="skipRow(row)"
                     >
                       Skip
@@ -425,7 +822,10 @@
                     <button
                       v-if="canRestoreRow(row)"
                       class="btn btn-outline-success"
-                      :disabled="savingRowId === row.id"
+                      :disabled="
+                        savingRowId === row.id ||
+                        bulkSkipping
+                      "
                       @click="unskipRow(row)"
                     >
                       Restore
@@ -434,12 +834,21 @@
                     <button
                       v-if="canRollbackRow(row)"
                       class="btn btn-outline-danger"
-                      :disabled="rollingBackRowId === row.id"
+                      :disabled="
+                        rollingBackRowId === row.id
+                      "
                       @click="openRowRollbackModal(row)"
                     >
-                      <span v-if="rollingBackRowId === row.id">
-                        <span class="spinner-border spinner-border-sm"></span>
+                      <span
+                        v-if="
+                          rollingBackRowId === row.id
+                        "
+                      >
+                        <span
+                          class="spinner-border spinner-border-sm"
+                        ></span>
                       </span>
+
                       <span v-else>
                         Rollback
                       </span>
@@ -449,32 +858,71 @@
               </tr>
 
               <tr v-if="loadingBatch">
-                <td colspan="9" class="text-center text-muted py-4">
+                <td
+                  colspan="9"
+                  class="text-center text-muted py-4"
+                >
+                  <span
+                    class="spinner-border spinner-border-sm me-2"
+                  ></span>
                   Loading batch...
                 </td>
               </tr>
 
-              <tr v-if="!loadingBatch && rows.length === 0">
-                <td colspan="9" class="text-center text-muted py-4">
+              <tr
+                v-if="
+                  !loadingBatch &&
+                  rows.length === 0
+                "
+              >
+                <td
+                  colspan="9"
+                  class="text-center text-muted py-4"
+                >
                   No rows in this batch.
                 </td>
               </tr>
 
-              <tr v-if="!loadingBatch && rows.length > 0 && filteredRows.length === 0">
-                <td colspan="9" class="text-center text-muted py-4">
+              <tr
+                v-if="
+                  !loadingBatch &&
+                  rows.length > 0 &&
+                  filteredRows.length === 0
+                "
+              >
+                <td
+                  colspan="9"
+                  class="text-center text-muted py-4"
+                >
                   No rows match the selected filter.
                 </td>
               </tr>
             </tbody>
 
-            <tfoot v-if="filteredRows.length > 0" class="table-light">
+            <tfoot
+              v-if="filteredRows.length > 0"
+              class="table-light"
+            >
               <tr>
                 <th>Visible Total</th>
                 <th></th>
-                <th class="text-end">{{ fmt(visibleSummary.contribution) }}</th>
-                <th class="text-end">{{ fmt(visibleSummary.loan) }}</th>
-                <th class="text-end">{{ fmt(visibleSummary.penalty) }}</th>
-                <th class="text-end">{{ fmt(visibleSummary.total) }}</th>
+
+                <th class="text-end">
+                  {{ fmt(visibleSummary.contribution) }}
+                </th>
+
+                <th class="text-end">
+                  {{ fmt(visibleSummary.loan) }}
+                </th>
+
+                <th class="text-end">
+                  {{ fmt(visibleSummary.penalty) }}
+                </th>
+
+                <th class="text-end">
+                  {{ fmt(visibleSummary.total) }}
+                </th>
+
                 <th colspan="3"></th>
               </tr>
             </tfoot>
@@ -484,21 +932,85 @@
     </div>
 
     <!-- Generate Modal -->
-    <div class="modal fade" ref="generateModalEl" tabindex="-1">
+    <div
+      class="modal fade"
+      ref="generateModalEl"
+      tabindex="-1"
+    >
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">Generate Payroll Contribution Draft</h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            <h5 class="modal-title">
+              Generate Payroll Draft
+            </h5>
+
+            <button
+              type="button"
+              class="btn-close"
+              data-bs-dismiss="modal"
+              :disabled="generating"
+            ></button>
           </div>
 
           <div class="modal-body">
-            <div v-if="generateError" class="alert alert-danger">
+            <div
+              v-if="generateError"
+              class="alert alert-danger"
+            >
               {{ generateError }}
             </div>
 
             <div class="mb-3">
-              <label class="form-label">Period</label>
+              <label class="form-label">
+                Financial Year
+              </label>
+
+              <select
+                v-model="generateForm.financial_year_rule_id"
+                class="form-select"
+                :disabled="
+                  loadingFinancialYears ||
+                  generating
+                "
+                @change="onFinancialYearChanged"
+              >
+                <option value="" disabled>
+                  Select financial year
+                </option>
+
+                <option
+                  v-for="year in financialYears"
+                  :key="year.id"
+                  :value="year.id"
+                >
+                  {{ year.year_key }}
+                  {{ year.is_active ? "— Active" : "" }}
+                </option>
+              </select>
+
+              <div
+                v-if="selectedFinancialYear"
+                class="small text-muted mt-1"
+              >
+                {{
+                  niceDate(
+                    selectedFinancialYear.start_date
+                  )
+                }}
+                to
+                {{
+                  niceDate(
+                    selectedFinancialYear.end_date
+                  )
+                }}
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">
+                Period
+              </label>
+
               <input
                 ref="generatePeriodInput"
                 type="text"
@@ -506,24 +1018,53 @@
                 placeholder="Pick month..."
                 readonly
               />
+
               <div class="text-muted small mt-1">
-                Selected: <strong>{{ generateForm.period_key || "—" }}</strong>
+                Selected:
+                <strong>
+                  {{
+                    generateForm.period_key ||
+                    "—"
+                  }}
+                </strong>
               </div>
             </div>
 
             <div class="mb-3">
-              <label class="form-label">Paid Date</label>
-              <input v-model="generateForm.paid_date" type="date" class="form-control" />
+              <label class="form-label">
+                Paid Date
+              </label>
+
+              <input
+                v-model="generateForm.paid_date"
+                type="date"
+                class="form-control"
+                :min="paidDateMin"
+                :max="paidDateMax"
+                :disabled="generating"
+              />
+
+              <div class="small text-muted mt-1">
+                The paid date must be within the selected
+                financial year.
+              </div>
             </div>
 
             <div class="form-check">
               <input
                 id="replaceDraft"
-                v-model="generateForm.replace_existing_draft"
+                v-model="
+                  generateForm.replace_existing_draft
+                "
                 type="checkbox"
                 class="form-check-input"
+                :disabled="generating"
               />
-              <label for="replaceDraft" class="form-check-label">
+
+              <label
+                for="replaceDraft"
+                class="form-check-label"
+              >
                 Replace existing draft for this period
               </label>
             </div>
@@ -533,11 +1074,18 @@
             <div class="form-check mb-2">
               <input
                 id="includeContributions"
-                v-model="generateForm.include_contributions"
+                v-model="
+                  generateForm.include_contributions
+                "
                 type="checkbox"
                 class="form-check-input"
+                :disabled="generating"
               />
-              <label for="includeContributions" class="form-check-label">
+
+              <label
+                for="includeContributions"
+                class="form-check-label"
+              >
                 Include Contributions
               </label>
             </div>
@@ -545,30 +1093,46 @@
             <div class="form-check mb-2">
               <input
                 id="includeLoans"
-                v-model="generateForm.include_loan_repayments"
+                v-model="
+                  generateForm.include_loan_repayments
+                "
                 type="checkbox"
                 class="form-check-input"
+                :disabled="generating"
               />
-              <label for="includeLoans" class="form-check-label">
+
+              <label
+                for="includeLoans"
+                class="form-check-label"
+              >
                 Include Loan Repayments
               </label>
             </div>
 
-            <div class="alert alert-info small mt-2 mb-0">
+            <div
+              class="alert alert-info small mt-2 mb-0"
+            >
               <strong>Tip:</strong>
-              For historical processing where contributions were already recorded,
-              uncheck <strong>Include Contributions</strong> and keep
-              <strong>Include Loan Repayments</strong> checked.
+              For historical periods where contributions were
+              already recorded, uncheck
+              <strong>Include Contributions</strong>
+              and keep
+              <strong>Include Loan Repayments</strong>
+              selected.
             </div>
 
             <div class="text-muted small mt-2">
-              This creates a draft only. It will not post contributions or loan repayments
-              until reviewed and confirmed.
+              This creates a draft only. Nothing is posted until
+              the batch is reviewed and confirmed.
             </div>
           </div>
 
           <div class="modal-footer">
-            <button class="btn btn-outline-secondary" data-bs-dismiss="modal">
+            <button
+              class="btn btn-outline-secondary"
+              data-bs-dismiss="modal"
+              :disabled="generating"
+            >
               Cancel
             </button>
 
@@ -576,14 +1140,24 @@
               class="btn btn-primary"
               :disabled="
                 generating ||
+                !generateForm.financial_year_rule_id ||
                 !generateForm.period_key ||
+                !generateForm.paid_date ||
                 (!generateForm.include_contributions &&
                   !generateForm.include_loan_repayments)
               "
               @click="generateDraft"
             >
-              <span v-if="generating">Generating...</span>
-              <span v-else>Generate Draft</span>
+              <span v-if="generating">
+                <span
+                  class="spinner-border spinner-border-sm me-1"
+                ></span>
+                Generating...
+              </span>
+
+              <span v-else>
+                Generate Draft
+              </span>
             </button>
           </div>
         </div>
@@ -591,14 +1165,26 @@
     </div>
 
     <!-- Rollback Modal -->
-    <div class="modal fade" ref="rollbackModalEl" tabindex="-1">
+    <div
+      class="modal fade"
+      ref="rollbackModalEl"
+      tabindex="-1"
+    >
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
             <h5 class="modal-title text-warning">
-              <i class="bi bi-arrow-counterclockwise me-2"></i>
-              {{ rollbackMode === "row" ? "Rollback Posted Row" : "Rollback Posted Batch" }}
+              <i
+                class="bi bi-arrow-counterclockwise me-2"
+              ></i>
+
+              {{
+                rollbackMode === "row"
+                  ? "Rollback Posted Row"
+                  : "Rollback Posted Batch"
+              }}
             </h5>
+
             <button
               type="button"
               class="btn-close"
@@ -610,49 +1196,113 @@
           <div class="modal-body">
             <div class="alert alert-warning small">
               <strong>Important:</strong>
+
               <span v-if="rollbackMode === 'row'">
-                This will reverse only this posted payroll row. Other posted rows in the batch will not be affected.
+                This reverses only the selected payroll row,
+                including all installment allocations created by
+                its loan repayment.
               </span>
+
               <span v-else>
-                This will reverse posted records created by this payroll batch.
-                Skipped rows will not need reversal.
+                This reverses every currently posted row in the
+                selected payroll batch. Skipped and unposted rows
+                are not affected.
               </span>
             </div>
 
-            <div v-if="rollbackBatch" class="mb-3">
-              <div class="small text-muted">Batch</div>
-              <div class="fw-bold">
-                Period {{ rollbackBatch.period_key }} · ID #{{ rollbackBatch.id }}
-              </div>
+            <div
+              v-if="rollbackBatch"
+              class="mb-3"
+            >
               <div class="small text-muted">
-                Paid date: {{ niceDate(rollbackBatch.paid_date) }}
+                Batch
+              </div>
+
+              <div class="fw-bold">
+                Period {{ rollbackBatch.period_key }}
+                · ID #{{ rollbackBatch.id }}
+              </div>
+
+              <div class="small text-muted">
+                Paid date:
+                {{ niceDate(rollbackBatch.paid_date) }}
               </div>
             </div>
 
-            <div v-if="rollbackMode === 'row' && rollbackRow" class="mb-3">
-              <div class="small text-muted">Selected row</div>
-              <div class="fw-bold">
-                {{ rollbackRow.user?.name || "Member" }}
-              </div>
+            <div
+              v-if="
+                rollbackMode === 'row' &&
+                rollbackRow
+              "
+              class="mb-3"
+            >
               <div class="small text-muted">
-                Contribution: {{ fmt(rollbackRow.contribution_amount) }} RWF ·
-                Loan: {{ fmt(rollbackRow.loan_repayment_amount) }} RWF ·
-                Penalty: {{ fmt(rollbackRow.penalty_amount) }} RWF ·
-                Total: {{ fmt(rowTotal(rollbackRow)) }} RWF
+                Selected row
+              </div>
+
+              <div class="fw-bold">
+                {{
+                  rollbackRow.user?.name ||
+                  "Member"
+                }}
+              </div>
+
+              <div class="small text-muted">
+                Contribution:
+                {{
+                  fmt(
+                    rollbackRow.contribution_amount
+                  )
+                }}
+                RWF · Loan:
+                {{
+                  fmt(
+                    rollbackRow.loan_repayment_amount
+                  )
+                }}
+                RWF · Total:
+                {{ fmt(rowTotal(rollbackRow)) }}
+                RWF
+              </div>
+
+              <div
+                v-if="
+                  repaymentAllocations(rollbackRow)
+                    .length
+                "
+                class="small text-muted mt-1"
+              >
+                {{
+                  repaymentAllocations(rollbackRow)
+                    .length
+                }}
+                installment allocation(s) will be reversed.
               </div>
             </div>
 
-            <label class="form-label">Rollback reason</label>
+            <label class="form-label">
+              Rollback reason
+            </label>
+
             <textarea
               v-model.trim="rollbackReason"
               class="form-control"
               rows="4"
-              placeholder="Example: Wrong amount posted. Need to correct this row."
+              maxlength="500"
+              placeholder="Example: Wrong amount posted. The row needs correction."
               :disabled="rollingBack"
             ></textarea>
 
-            <div class="text-muted small mt-2">
-              Minimum 3 characters required.
+            <div
+              class="d-flex justify-content-between text-muted small mt-2"
+            >
+              <span>
+                Minimum 3 characters required.
+              </span>
+
+              <span>
+                {{ rollbackReason.length }}/500
+              </span>
             </div>
           </div>
 
@@ -667,15 +1317,23 @@
 
             <button
               class="btn btn-warning"
-              :disabled="rollingBack || rollbackReason.length < 3"
+              :disabled="
+                rollingBack ||
+                rollbackReason.length < 3
+              "
               @click="confirmRollback"
             >
               <span v-if="rollingBack">
-                <span class="spinner-border spinner-border-sm me-1"></span>
+                <span
+                  class="spinner-border spinner-border-sm me-1"
+                ></span>
                 Rolling back...
               </span>
+
               <span v-else>
-                <i class="bi bi-arrow-counterclockwise me-1"></i>
+                <i
+                  class="bi bi-arrow-counterclockwise me-1"
+                ></i>
                 Confirm Rollback
               </span>
             </button>
@@ -700,15 +1358,22 @@ export default {
   name: "PayrollBatchesView",
 
   data() {
-    const today = new Date().toISOString().slice(0, 10);
-    const ym = today.slice(0, 7);
+    const today = new Date()
+      .toISOString()
+      .slice(0, 10);
+
+    const currentPeriod = today.slice(0, 7);
 
     return {
       loadingBatches: false,
       loadingBatch: false,
+      loadingFinancialYears: false,
+
       generating: false,
       posting: false,
       rollingBack: false,
+      bulkSkipping: false,
+
       rollingBackRowId: null,
       savingRowId: null,
 
@@ -718,6 +1383,8 @@ export default {
 
       batches: [],
       batchesMeta: {},
+
+      financialYears: [],
 
       selectedBatch: null,
       rows: [],
@@ -737,8 +1404,8 @@ export default {
       rollbackReason: "",
 
       generateForm: {
-        period_key: ym,
-        paid_date: `${ym}-01`,
+        period_key: currentPeriod,
+        paid_date: `${currentPeriod}-01`,
         financial_year_rule_id: "",
         replace_existing_draft: false,
         include_contributions: true,
@@ -748,65 +1415,159 @@ export default {
   },
 
   computed: {
-    canPostSelectedBatch() {
-      if (!this.selectedBatch) return false;
+    selectedFinancialYear() {
+      return (
+        this.financialYears.find(
+          (year) =>
+            Number(year.id) ===
+            Number(
+              this.generateForm
+                .financial_year_rule_id
+            ),
+        ) || null
+      );
+    },
 
-      if (!["draft", "partially_posted"].includes(this.selectedBatch.status)) {
+    paidDateMin() {
+      return this.selectedFinancialYear?.start_date
+        ? String(
+            this.selectedFinancialYear.start_date,
+          ).slice(0, 10)
+        : null;
+    },
+
+    paidDateMax() {
+      return this.selectedFinancialYear?.end_date
+        ? String(
+            this.selectedFinancialYear.end_date,
+          ).slice(0, 10)
+        : null;
+    },
+
+    canPostSelectedBatch() {
+      if (!this.selectedBatch) {
         return false;
       }
 
-      return this.rows.some((row) => ["draft", "adjusted"].includes(row.status));
+      if (
+        ![
+          "draft",
+          "partially_posted",
+        ].includes(this.selectedBatch.status)
+      ) {
+        return false;
+      }
+
+      return this.rows.some(
+        (row) =>
+          ["draft", "adjusted"].includes(
+            row.status,
+          ) && this.rowTotal(row) > 0,
+      );
+    },
+
+    zeroEditableRows() {
+      return this.rows.filter(
+        (row) =>
+          this.canSkipRow(row) &&
+          this.rowTotal(row) <= 0,
+      );
+    },
+
+    zeroUnresolvedRows() {
+      return this.rows.filter(
+        (row) =>
+          ["draft", "adjusted", "failed"].includes(
+            row.status,
+          ) && this.rowTotal(row) <= 0,
+      );
     },
 
     filteredRows() {
-      let rows = Array.isArray(this.rows) ? [...this.rows] : [];
+      let rows = Array.isArray(this.rows)
+        ? [...this.rows]
+        : [];
 
-      const q = String(this.reviewSearch || "").toLowerCase().trim();
+      const query = String(
+        this.reviewSearch || "",
+      )
+        .toLowerCase()
+        .trim();
 
-      if (q) {
+      if (query) {
         rows = rows.filter((row) => {
-          const name = String(row.user?.name || "").toLowerCase();
-          const phone = String(row.user?.phone || "").toLowerCase();
-          const email = String(row.user?.email || "").toLowerCase();
+          const name = String(
+            row.user?.name || "",
+          ).toLowerCase();
 
-          return name.includes(q) || phone.includes(q) || email.includes(q);
+          const phone = String(
+            row.user?.phone || "",
+          ).toLowerCase();
+
+          const email = String(
+            row.user?.email || "",
+          ).toLowerCase();
+
+          return (
+            name.includes(query) ||
+            phone.includes(query) ||
+            email.includes(query)
+          );
         });
       }
 
       if (this.hideZeroRows) {
-        rows = rows.filter((row) => this.rowTotal(row) > 0);
+        rows = rows.filter(
+          (row) => this.rowTotal(row) > 0,
+        );
       }
 
       switch (this.reviewFilter) {
         case "has_deduction":
-          rows = rows.filter((row) => this.rowTotal(row) > 0);
+          rows = rows.filter(
+            (row) => this.rowTotal(row) > 0,
+          );
           break;
 
         case "zero_deduction":
-          rows = rows.filter((row) => this.rowTotal(row) <= 0);
+          rows = rows.filter(
+            (row) => this.rowTotal(row) <= 0,
+          );
           break;
 
         case "contribution_only":
           rows = rows.filter(
             (row) =>
-              Number(row.contribution_amount || 0) > 0 &&
-              Number(row.loan_repayment_amount || 0) <= 0,
+              Number(
+                row.contribution_amount || 0,
+              ) > 0 &&
+              Number(
+                row.loan_repayment_amount || 0,
+              ) <= 0,
           );
           break;
 
         case "loan_only":
           rows = rows.filter(
             (row) =>
-              Number(row.loan_repayment_amount || 0) > 0 &&
-              Number(row.contribution_amount || 0) <= 0,
+              Number(
+                row.loan_repayment_amount || 0,
+              ) > 0 &&
+              Number(
+                row.contribution_amount || 0,
+              ) <= 0,
           );
           break;
 
         case "contribution_and_loan":
           rows = rows.filter(
             (row) =>
-              Number(row.contribution_amount || 0) > 0 &&
-              Number(row.loan_repayment_amount || 0) > 0,
+              Number(
+                row.contribution_amount || 0,
+              ) > 0 &&
+              Number(
+                row.loan_repayment_amount || 0,
+              ) > 0,
           );
           break;
 
@@ -816,7 +1577,10 @@ export default {
         case "posted":
         case "failed":
         case "rolled_back":
-          rows = rows.filter((row) => row.status === this.reviewFilter);
+          rows = rows.filter(
+            (row) =>
+              row.status === this.reviewFilter,
+          );
           break;
 
         default:
@@ -828,18 +1592,30 @@ export default {
 
     visibleSummary() {
       return this.filteredRows.reduce(
-        (acc, row) => {
-          const contribution = Number(row.contribution_amount || 0);
-          const loan = Number(row.loan_repayment_amount || 0);
-          const penalty = Number(row.penalty_amount || 0);
+        (summary, row) => {
+          const contribution = Number(
+            row.contribution_amount || 0,
+          );
 
-          acc.rows += 1;
-          acc.contribution += contribution;
-          acc.loan += loan;
-          acc.penalty += penalty;
-          acc.total += contribution + loan + penalty;
+          const loan = Number(
+            row.loan_repayment_amount || 0,
+          );
 
-          return acc;
+          const penalty = Number(
+            row.penalty_amount || 0,
+          );
+
+          summary.rows += 1;
+          summary.contribution += contribution;
+          summary.loan += loan;
+          summary.penalty += penalty;
+
+          summary.total +=
+            contribution +
+            loan +
+            penalty;
+
+          return summary;
         },
         {
           rows: 0,
@@ -853,49 +1629,133 @@ export default {
   },
 
   mounted() {
-    this.generateModal = this.$refs.generateModalEl
-      ? Modal.getOrCreateInstance(this.$refs.generateModalEl)
+    this.generateModal = this.$refs
+      .generateModalEl
+      ? Modal.getOrCreateInstance(
+          this.$refs.generateModalEl,
+        )
       : null;
 
-    this.rollbackModal = this.$refs.rollbackModalEl
-      ? Modal.getOrCreateInstance(this.$refs.rollbackModalEl)
+    this.rollbackModal = this.$refs
+      .rollbackModalEl
+      ? Modal.getOrCreateInstance(
+          this.$refs.rollbackModalEl,
+        )
       : null;
 
-    this.$refs.generateModalEl?.addEventListener("shown.bs.modal", () => {
-      this.initGeneratePeriodPicker();
-    });
+    this.$refs.generateModalEl?.addEventListener(
+      "shown.bs.modal",
+      this.handleGenerateModalShown,
+    );
 
-    this.$refs.generateModalEl?.addEventListener("hidden.bs.modal", () => {
-      this.destroyGeneratePeriodPicker();
-    });
+    this.$refs.generateModalEl?.addEventListener(
+      "hidden.bs.modal",
+      this.handleGenerateModalHidden,
+    );
 
+    this.loadFinancialYears();
     this.loadBatches();
   },
 
   beforeUnmount() {
     this.destroyGeneratePeriodPicker();
+
+    this.$refs.generateModalEl?.removeEventListener(
+      "shown.bs.modal",
+      this.handleGenerateModalShown,
+    );
+
+    this.$refs.generateModalEl?.removeEventListener(
+      "hidden.bs.modal",
+      this.handleGenerateModalHidden,
+    );
+
+    this.generateModal?.dispose();
+    this.rollbackModal?.dispose();
   },
 
   methods: {
-    fmt(n) {
-      return Number(n || 0).toLocaleString();
+    handleGenerateModalShown() {
+      this.initGeneratePeriodPicker();
     },
 
-    niceDate(v) {
-      if (!v) return "-";
-      return String(v).slice(0, 10);
+    handleGenerateModalHidden() {
+      this.destroyGeneratePeriodPicker();
+    },
+
+    fmt(value) {
+      return Number(value || 0).toLocaleString(
+        "en-US",
+        {
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 2,
+        },
+      );
+    },
+
+    niceDate(value) {
+      if (!value) {
+        return "-";
+      }
+
+      return String(value).slice(0, 10);
+    },
+
+    niceDateTime(value) {
+      if (!value) {
+        return "-";
+      }
+
+      const text = String(value)
+        .replace("T", " ")
+        .replace("Z", "");
+
+      return text.slice(0, 19);
     },
 
     labelStatus(status) {
-      return String(status || "-").replaceAll("_", " ");
+      return String(status || "-")
+        .replaceAll("_", " ")
+        .replace(/\b\w/g, (letter) =>
+          letter.toUpperCase(),
+        );
     },
 
     monthKeyToday() {
-      return new Date().toISOString().slice(0, 7);
+      return new Date()
+        .toISOString()
+        .slice(0, 7);
     },
 
     defaultPaidDateForPeriod(period) {
-      return period ? `${period}-01` : new Date().toISOString().slice(0, 10);
+      return period
+        ? `${period}-01`
+        : new Date()
+            .toISOString()
+            .slice(0, 10);
+    },
+
+    errorMessage(error, fallback) {
+      const payload =
+        error?.response?.data || null;
+
+      if (payload?.errors) {
+        const firstError = Object.values(
+          payload.errors,
+        )
+          .flat()
+          .find(Boolean);
+
+        if (firstError) {
+          return String(firstError);
+        }
+      }
+
+      return (
+        payload?.message ||
+        error?.message ||
+        fallback
+      );
     },
 
     resetReviewFilters() {
@@ -908,22 +1768,37 @@ export default {
       this.selectedBatch = null;
       this.rows = [];
       this.summary = {};
+      this.resetReviewFilters();
     },
 
     rowClass(row) {
       return {
-        "zero-row": this.rowTotal(row) <= 0 && row.status !== "skipped",
-        "skipped-row": row.status === "skipped",
-        "failed-row": row.status === "failed",
-        "posted-row": row.status === "posted",
-        "rolled-back-row": row.status === "rolled_back",
+        "zero-row":
+          this.rowTotal(row) <= 0 &&
+          row.status !== "skipped",
+
+        "skipped-row":
+          row.status === "skipped",
+
+        "failed-row":
+          row.status === "failed",
+
+        "posted-row":
+          row.status === "posted",
+
+        "rolled-back-row":
+          row.status === "rolled_back",
       };
     },
 
     markRowAsAdjusted(row) {
-      if (!this.canEditRow(row)) return;
+      if (!this.canEditRow(row)) {
+        return;
+      }
 
-      if (["draft", "failed"].includes(row.status)) {
+      if (
+        ["draft", "failed"].includes(row.status)
+      ) {
         row.status = "adjusted";
       }
     },
@@ -934,46 +1809,6 @@ export default {
         .replaceAll(";", " · ");
     },
 
-    initGeneratePeriodPicker() {
-      this.destroyGeneratePeriodPicker();
-
-      const el = this.$refs.generatePeriodInput;
-      if (!el) return;
-
-      const initial = this.generateForm.period_key || this.monthKeyToday();
-
-      this.generatePeriodFp = flatpickr(el, {
-        plugins: [
-          new monthSelectPlugin({
-            shorthand: true,
-            dateFormat: "Y-m",
-            altFormat: "F Y",
-            theme: "light",
-          }),
-        ],
-        altInput: true,
-        defaultDate: initial,
-        disableMobile: true,
-        allowInput: false,
-        onReady: (_, dateStr) => {
-          this.generateForm.period_key = dateStr || initial;
-        },
-        onChange: (_, dateStr) => {
-          this.generateForm.period_key = dateStr || "";
-          this.generateForm.paid_date = this.defaultPaidDateForPeriod(dateStr);
-        },
-      });
-
-      this.generatePeriodFp.setDate(initial, true, "Y-m");
-    },
-
-    destroyGeneratePeriodPicker() {
-      if (this.generatePeriodFp) {
-        this.generatePeriodFp.destroy();
-        this.generatePeriodFp = null;
-      }
-    },
-
     statusBadge(status) {
       return (
         {
@@ -981,8 +1816,9 @@ export default {
           partially_posted: "text-bg-info",
           posted: "text-bg-success",
           cancelled: "text-bg-secondary",
-          rolled_back: "text-bg-secondary",
-        }[status] || "text-bg-light border"
+          rolled_back: "text-bg-dark",
+        }[status] ||
+        "text-bg-light border"
       );
     },
 
@@ -995,70 +1831,385 @@ export default {
           posted: "text-bg-success",
           failed: "text-bg-danger",
           rolled_back: "text-bg-dark",
-        }[status] || "text-bg-light border"
+        }[status] ||
+        "text-bg-light border"
       );
     },
 
     rowTotal(row) {
       return (
-        Number(row.contribution_amount || 0) +
-        Number(row.loan_repayment_amount || 0) +
+        Number(
+          row.contribution_amount || 0,
+        ) +
+        Number(
+          row.loan_repayment_amount || 0,
+        ) +
         Number(row.penalty_amount || 0)
       );
     },
 
+    installmentOutstanding(installment) {
+      if (!installment) {
+        return 0;
+      }
+
+      return Math.max(
+        0,
+        Number(installment.amount_due || 0) -
+          Number(
+            installment.paid_amount || 0,
+          ),
+      );
+    },
+
+    repaymentAllocations(row) {
+      const repayment =
+        row.loan_repayment ||
+        row.loanRepayment ||
+        null;
+
+      return Array.isArray(
+        repayment?.allocations,
+      )
+        ? repayment.allocations
+        : [];
+    },
+
     isEditableBatch() {
-      return ["draft", "partially_posted"].includes(this.selectedBatch?.status);
+      return [
+        "draft",
+        "partially_posted",
+      ].includes(
+        this.selectedBatch?.status,
+      );
     },
 
     canEditRow(row) {
-      if (!this.isEditableBatch()) return false;
+      if (!this.isEditableBatch()) {
+        return false;
+      }
 
-      return ["draft", "adjusted", "failed"].includes(row.status);
+      return [
+        "draft",
+        "adjusted",
+        "failed",
+      ].includes(row.status);
     },
 
     canSkipRow(row) {
-      if (!this.isEditableBatch()) return false;
+      if (!this.isEditableBatch()) {
+        return false;
+      }
 
-      return ["draft", "adjusted", "failed"].includes(row.status);
+      return [
+        "draft",
+        "adjusted",
+        "failed",
+      ].includes(row.status);
     },
 
     canRestoreRow(row) {
-      if (!this.isEditableBatch()) return false;
+      if (!this.isEditableBatch()) {
+        return false;
+      }
 
       return row.status === "skipped";
     },
 
     canRollbackRow(row) {
       return (
-        ["posted", "partially_posted"].includes(this.selectedBatch?.status) &&
+        [
+          "posted",
+          "partially_posted",
+        ].includes(
+          this.selectedBatch?.status,
+        ) &&
         row.status === "posted"
       );
     },
 
     canRollbackBatch(batch) {
-      if (!batch) return false;
+      if (!batch) {
+        return false;
+      }
 
-      return ["posted", "partially_posted"].includes(batch.status);
+      return [
+        "posted",
+        "partially_posted",
+      ].includes(batch.status);
+    },
+
+    async loadFinancialYears() {
+      this.loadingFinancialYears = true;
+
+      try {
+        const response = await http.get(
+          "/financial-year-rules",
+        );
+
+        const payload =
+          response.data?.data ??
+          response.data ??
+          [];
+
+        this.financialYears =
+          Array.isArray(payload)
+            ? payload
+            : Array.isArray(payload.data)
+              ? payload.data
+              : [];
+
+        const activeYear =
+          this.financialYears.find(
+            (year) =>
+              Boolean(year.is_active),
+          ) || this.financialYears[0];
+
+        if (activeYear) {
+          this.generateForm
+            .financial_year_rule_id =
+            activeYear.id;
+
+          this.applyFinancialYearDefaults(
+            activeYear,
+          );
+        }
+      } catch (error) {
+        this.error = this.errorMessage(
+          error,
+          "Failed to load financial years.",
+        );
+      } finally {
+        this.loadingFinancialYears = false;
+      }
     },
 
     openGenerateModal() {
-      const ym = this.monthKeyToday();
-
       this.generateError = "";
+      this.error = "";
+      this.success = "";
+
+      const year =
+        this.selectedFinancialYear ||
+        this.financialYears.find(
+          (item) => item.is_active,
+        ) ||
+        this.financialYears[0];
+
+      if (!year) {
+        this.error =
+          "No financial year is available.";
+        return;
+      }
 
       this.generateForm = {
-        ...this.generateForm,
-        period_key: this.generateForm.period_key || ym,
+        financial_year_rule_id:
+          year.id,
+
+        period_key:
+          this.generateForm.period_key,
+
         paid_date:
-          this.generateForm.paid_date ||
-          this.defaultPaidDateForPeriod(this.generateForm.period_key || ym),
+          this.generateForm.paid_date,
+
         replace_existing_draft: false,
+
         include_contributions: true,
+
         include_loan_repayments: true,
       };
 
+      this.applyFinancialYearDefaults(year);
+
       this.generateModal?.show();
+    },
+
+    onFinancialYearChanged() {
+      if (!this.selectedFinancialYear) {
+        return;
+      }
+
+      this.applyFinancialYearDefaults(
+        this.selectedFinancialYear,
+      );
+
+      this.$nextTick(() => {
+        this.initGeneratePeriodPicker();
+      });
+    },
+
+    applyFinancialYearDefaults(year) {
+      const startPeriod = String(
+        year?.start_date || "",
+      ).slice(0, 7);
+
+      const endPeriod = String(
+        year?.end_date || "",
+      ).slice(0, 7);
+
+      let period =
+        this.generateForm.period_key ||
+        this.monthKeyToday();
+
+      if (
+        startPeriod &&
+        period < startPeriod
+      ) {
+        period = startPeriod;
+      }
+
+      if (
+        endPeriod &&
+        period > endPeriod
+      ) {
+        period = endPeriod;
+      }
+
+      this.generateForm.period_key =
+        period;
+
+      let paidDate =
+        this.generateForm.paid_date ||
+        this.defaultPaidDateForPeriod(
+          period,
+        );
+
+      if (
+        year?.start_date &&
+        paidDate <
+          String(year.start_date).slice(
+            0,
+            10,
+          )
+      ) {
+        paidDate = String(
+          year.start_date,
+        ).slice(0, 10);
+      }
+
+      if (
+        year?.end_date &&
+        paidDate >
+          String(year.end_date).slice(
+            0,
+            10,
+          )
+      ) {
+        paidDate = String(
+          year.end_date,
+        ).slice(0, 10);
+      }
+
+      this.generateForm.paid_date =
+        paidDate;
+    },
+
+    initGeneratePeriodPicker() {
+      this.destroyGeneratePeriodPicker();
+
+      const input =
+        this.$refs.generatePeriodInput;
+
+      if (!input) {
+        return;
+      }
+
+      const year =
+        this.selectedFinancialYear;
+
+      const initialPeriod =
+        this.generateForm.period_key ||
+        String(
+          year?.start_date || "",
+        ).slice(0, 7) ||
+        this.monthKeyToday();
+
+      this.generatePeriodFp = flatpickr(
+        input,
+        {
+          plugins: [
+            new monthSelectPlugin({
+              shorthand: true,
+              dateFormat: "Y-m",
+              altFormat: "F Y",
+              theme: "light",
+            }),
+          ],
+
+          altInput: true,
+          defaultDate: initialPeriod,
+
+          minDate: year?.start_date
+            ? String(
+                year.start_date,
+              ).slice(0, 10)
+            : null,
+
+          maxDate: year?.end_date
+            ? String(year.end_date).slice(
+                0,
+                10,
+              )
+            : null,
+
+          disableMobile: true,
+          allowInput: false,
+
+          onReady: (
+            _selectedDates,
+            dateString,
+          ) => {
+            this.generateForm.period_key =
+              dateString ||
+              initialPeriod;
+          },
+
+          onChange: (
+            _selectedDates,
+            dateString,
+          ) => {
+            this.generateForm.period_key =
+              dateString || "";
+
+            let paidDate =
+              this.defaultPaidDateForPeriod(
+                dateString,
+              );
+
+            if (
+              this.paidDateMin &&
+              paidDate < this.paidDateMin
+            ) {
+              paidDate =
+                this.paidDateMin;
+            }
+
+            if (
+              this.paidDateMax &&
+              paidDate > this.paidDateMax
+            ) {
+              paidDate =
+                this.paidDateMax;
+            }
+
+            this.generateForm.paid_date =
+              paidDate;
+          },
+        },
+      );
+
+      this.generatePeriodFp.setDate(
+        initialPeriod,
+        true,
+        "Y-m",
+      );
+    },
+
+    destroyGeneratePeriodPicker() {
+      if (this.generatePeriodFp) {
+        this.generatePeriodFp.destroy();
+        this.generatePeriodFp = null;
+      }
     },
 
     async loadBatches(page = 1) {
@@ -1066,15 +2217,31 @@ export default {
       this.error = "";
 
       try {
-        const res = await http.get("/payroll-batches", {
-          params: { page },
-        });
+        const response = await http.get(
+          "/payroll-batches",
+          {
+            params: {
+              page,
+            },
+          },
+        );
 
-        const pag = res.data?.data || {};
-        this.batches = Array.isArray(pag.data) ? pag.data : [];
-        this.batchesMeta = pag;
-      } catch (e) {
-        this.error = e?.response?.data?.message || "Failed to load payroll batches.";
+        const paginator =
+          response.data?.data || {};
+
+        this.batches = Array.isArray(
+          paginator.data,
+        )
+          ? paginator.data
+          : [];
+
+        this.batchesMeta = paginator;
+      } catch (error) {
+        this.error = this.errorMessage(
+          error,
+          "Failed to load payroll batches.",
+        );
+
         this.batches = [];
         this.batchesMeta = {};
       } finally {
@@ -1089,38 +2256,83 @@ export default {
 
       try {
         if (
-          !this.generateForm.include_contributions &&
-          !this.generateForm.include_loan_repayments
+          !this.generateForm
+            .include_contributions &&
+          !this.generateForm
+            .include_loan_repayments
         ) {
-          throw new Error("Please include at least contributions or loan repayments.");
+          throw new Error(
+            "Include at least contributions or loan repayments.",
+          );
+        }
+
+        if (
+          !this.generateForm
+            .financial_year_rule_id
+        ) {
+          throw new Error(
+            "Select a financial year.",
+          );
         }
 
         const payload = {
-          period_key: this.generateForm.period_key,
-          paid_date: this.generateForm.paid_date || null,
-          replace_existing_draft: this.generateForm.replace_existing_draft,
-          include_contributions: this.generateForm.include_contributions,
-          include_loan_repayments: this.generateForm.include_loan_repayments,
+          financial_year_rule_id:
+            Number(
+              this.generateForm
+                .financial_year_rule_id,
+            ),
+
+          period_key:
+            this.generateForm.period_key,
+
+          paid_date:
+            this.generateForm.paid_date ||
+            null,
+
+          replace_existing_draft:
+            Boolean(
+              this.generateForm
+                .replace_existing_draft,
+            ),
+
+          include_contributions:
+            Boolean(
+              this.generateForm
+                .include_contributions,
+            ),
+
+          include_loan_repayments:
+            Boolean(
+              this.generateForm
+                .include_loan_repayments,
+            ),
         };
 
-        if (this.generateForm.financial_year_rule_id) {
-          payload.financial_year_rule_id = this.generateForm.financial_year_rule_id;
-        }
-
-        const res = await http.post("/payroll-batches/generate", payload);
+        const response = await http.post(
+          "/payroll-batches/generate",
+          payload,
+        );
 
         this.generateModal?.hide();
-        this.success = res.data?.message || "Payroll draft generated successfully.";
+
+        this.success =
+          response.data?.message ||
+          "Payroll draft generated successfully.";
 
         await this.loadBatches();
 
-        const batch = res.data?.data;
-        if (batch?.id) await this.openBatch(batch);
-      } catch (e) {
+        const batch =
+          response.data?.data;
+
+        if (batch?.id) {
+          await this.openBatch(batch);
+        }
+      } catch (error) {
         this.generateError =
-          e?.response?.data?.message ||
-          e?.message ||
-          "Failed to generate payroll draft.";
+          this.errorMessage(
+            error,
+            "Failed to generate payroll draft.",
+          );
       } finally {
         this.generating = false;
       }
@@ -1129,6 +2341,7 @@ export default {
     async openBatch(batch) {
       this.selectedBatch = batch;
       this.resetReviewFilters();
+
       await this.loadBatch(batch.id);
     },
 
@@ -1137,15 +2350,27 @@ export default {
       this.error = "";
 
       try {
-        const res = await http.get(`/payroll-batches/${id}`);
+        const response = await http.get(
+          `/payroll-batches/${id}`,
+        );
 
-        this.selectedBatch = res.data?.data || null;
-        this.rows = Array.isArray(this.selectedBatch?.rows)
+        this.selectedBatch =
+          response.data?.data || null;
+
+        this.rows = Array.isArray(
+          this.selectedBatch?.rows,
+        )
           ? this.selectedBatch.rows
           : [];
-        this.summary = res.data?.summary || {};
-      } catch (e) {
-        this.error = e?.response?.data?.message || "Failed to load payroll batch.";
+
+        this.summary =
+          response.data?.summary || {};
+      } catch (error) {
+        this.error = this.errorMessage(
+          error,
+          "Failed to load payroll batch.",
+        );
+
         this.selectedBatch = null;
         this.rows = [];
         this.summary = {};
@@ -1160,29 +2385,54 @@ export default {
       this.success = "";
 
       try {
-        const res = await http.patch(
+        const response = await http.patch(
           `/payroll-batches/${this.selectedBatch.id}/rows/${row.id}`,
           {
-            contribution_amount: Number(row.contribution_amount || 0),
-            loan_repayment_amount: Number(row.loan_repayment_amount || 0),
-            penalty_amount: Number(row.penalty_amount || 0),
+            contribution_amount: Number(
+              row.contribution_amount || 0,
+            ),
+
+            loan_repayment_amount: Number(
+              row.loan_repayment_amount || 0,
+            ),
+
+            penalty_amount: 0,
+
             status: "adjusted",
-            notes: row.notes || null,
+
+            notes:
+              row.notes?.trim() || null,
           },
         );
 
-        this.replaceRow(res.data?.data);
-        this.summary = res.data?.summary || this.summary;
+        this.replaceRow(
+          response.data?.data,
+        );
+
+        this.summary =
+          response.data?.summary ||
+          this.summary;
+
         this.success = "Row updated.";
-      } catch (e) {
-        this.error = e?.response?.data?.message || "Failed to update row.";
+      } catch (error) {
+        this.error = this.errorMessage(
+          error,
+          "Failed to update payroll row.",
+        );
       } finally {
         this.savingRowId = null;
       }
     },
 
     async skipRow(row) {
-      if (!confirm(`Skip ${row.user?.name || "this member"} for this batch?`)) {
+      if (
+        !confirm(
+          `Skip ${
+            row.user?.name ||
+            "this member"
+          } for this payroll batch?`,
+        )
+      ) {
         return;
       }
 
@@ -1191,18 +2441,92 @@ export default {
       this.success = "";
 
       try {
-        const res = await http.post(
+        const response = await http.post(
           `/payroll-batches/${this.selectedBatch.id}/rows/${row.id}/skip`,
-          { notes: row.notes || "Skipped during review." },
+          {
+            notes:
+              row.notes?.trim() ||
+              "Skipped during payroll review.",
+          },
         );
 
-        this.replaceRow(res.data?.data);
-        this.summary = res.data?.summary || this.summary;
+        this.replaceRow(
+          response.data?.data,
+        );
+
+        this.summary =
+          response.data?.summary ||
+          this.summary;
+
         this.success = "Row skipped.";
-      } catch (e) {
-        this.error = e?.response?.data?.message || "Failed to skip row.";
+      } catch (error) {
+        this.error = this.errorMessage(
+          error,
+          "Failed to skip payroll row.",
+        );
       } finally {
         this.savingRowId = null;
+      }
+    },
+
+    async skipZeroRows() {
+      const rowsToSkip = [
+        ...this.zeroEditableRows,
+      ];
+
+      if (!rowsToSkip.length) {
+        return;
+      }
+
+      if (
+        !confirm(
+          `Skip ${rowsToSkip.length} zero-value payroll row(s)?`,
+        )
+      ) {
+        return;
+      }
+
+      this.bulkSkipping = true;
+      this.error = "";
+      this.success = "";
+
+      let completed = 0;
+
+      try {
+        for (const row of rowsToSkip) {
+          this.savingRowId = row.id;
+
+          const response = await http.post(
+            `/payroll-batches/${this.selectedBatch.id}/rows/${row.id}/skip`,
+            {
+              notes:
+                row.notes?.trim() ||
+                "Automatically skipped because the payroll deduction was zero.",
+            },
+          );
+
+          this.replaceRow(
+            response.data?.data,
+          );
+
+          if (response.data?.summary) {
+            this.summary =
+              response.data.summary;
+          }
+
+          completed++;
+        }
+
+        this.success =
+          `${completed} zero-value payroll row(s) skipped.`;
+      } catch (error) {
+        this.error = this.errorMessage(
+          error,
+          `Skipped ${completed} row(s), but the remaining zero-value rows could not be skipped.`,
+        );
+      } finally {
+        this.savingRowId = null;
+        this.bulkSkipping = false;
       }
     },
 
@@ -1212,25 +2536,41 @@ export default {
       this.success = "";
 
       try {
-        const res = await http.post(
+        const response = await http.post(
           `/payroll-batches/${this.selectedBatch.id}/rows/${row.id}/unskip`,
         );
 
-        this.replaceRow(res.data?.data);
-        this.summary = res.data?.summary || this.summary;
+        this.replaceRow(
+          response.data?.data,
+        );
+
+        this.summary =
+          response.data?.summary ||
+          this.summary;
+
         this.success = "Row restored.";
-      } catch (e) {
-        this.error = e?.response?.data?.message || "Failed to restore row.";
+      } catch (error) {
+        this.error = this.errorMessage(
+          error,
+          "Failed to restore payroll row.",
+        );
       } finally {
         this.savingRowId = null;
       }
     },
 
     async postBatch() {
+      if (this.zeroUnresolvedRows.length) {
+        this.error =
+          "Skip all zero-value rows before posting the payroll batch.";
+        return;
+      }
+
       const message =
-        this.selectedBatch.status === "partially_posted"
-          ? "Post remaining draft/adjusted rows now? Already posted rows will not be affected."
-          : "Post this payroll contribution batch now? Members will be notified by email.";
+        this.selectedBatch.status ===
+        "partially_posted"
+          ? "Post the remaining draft and adjusted rows? Existing posted rows will not be posted again."
+          : "Post this payroll batch now? Contributions and loan repayments will be recorded.";
 
       if (!confirm(message)) {
         return;
@@ -1241,18 +2581,34 @@ export default {
       this.success = "";
 
       try {
-        const res = await http.post(`/payroll-batches/${this.selectedBatch.id}/post`);
+        const response = await http.post(
+          `/payroll-batches/${this.selectedBatch.id}/post`,
+        );
 
         this.success =
-          res.data?.message || "Payroll contributions posted successfully.";
+          response.data?.message ||
+          "Payroll batch posted successfully.";
 
-        const id = this.selectedBatch.id;
+        const batchId =
+          this.selectedBatch.id;
 
-        await this.loadBatches();
-        await this.loadBatch(id);
-      } catch (e) {
-        this.error = e?.response?.data?.message || "Failed to post payroll batch.";
-        if (this.selectedBatch?.id) await this.loadBatch(this.selectedBatch.id);
+        await this.loadBatches(
+          this.batchesMeta.current_page ||
+            1,
+        );
+
+        await this.loadBatch(batchId);
+      } catch (error) {
+        this.error = this.errorMessage(
+          error,
+          "Failed to post payroll batch.",
+        );
+
+        if (this.selectedBatch?.id) {
+          await this.loadBatch(
+            this.selectedBatch.id,
+          );
+        }
       } finally {
         this.posting = false;
       }
@@ -1261,7 +2617,7 @@ export default {
     async deleteBatch(batch) {
       if (
         !confirm(
-          `Delete draft payroll batch for ${batch.period_key}? This cannot be undone.`,
+          `Delete draft payroll batch for ${batch.period_key}? This action cannot be undone.`,
         )
       ) {
         return;
@@ -1271,17 +2627,29 @@ export default {
       this.success = "";
 
       try {
-        await http.delete(`/payroll-batches/${batch.id}`);
+        await http.delete(
+          `/payroll-batches/${batch.id}`,
+        );
 
-        this.success = "Payroll draft deleted successfully.";
+        this.success =
+          "Payroll draft deleted successfully.";
 
-        if (this.selectedBatch?.id === batch.id) {
+        if (
+          this.selectedBatch?.id ===
+          batch.id
+        ) {
           this.closeSelectedBatch();
         }
 
-        await this.loadBatches(this.batchesMeta.current_page || 1);
-      } catch (e) {
-        this.error = e?.response?.data?.message || "Failed to delete payroll draft.";
+        await this.loadBatches(
+          this.batchesMeta.current_page ||
+            1,
+        );
+      } catch (error) {
+        this.error = this.errorMessage(
+          error,
+          "Failed to delete payroll draft.",
+        );
       }
     },
 
@@ -1290,119 +2658,166 @@ export default {
       this.rollbackBatch = batch;
       this.rollbackRow = null;
       this.rollbackReason = "";
+
       this.error = "";
       this.success = "";
+
       this.rollbackModal?.show();
     },
 
     openRowRollbackModal(row) {
       this.rollbackMode = "row";
-      this.rollbackBatch = this.selectedBatch;
+      this.rollbackBatch =
+        this.selectedBatch;
       this.rollbackRow = row;
       this.rollbackReason = "";
+
       this.error = "";
       this.success = "";
+
       this.rollbackModal?.show();
     },
 
     async confirmRollback() {
       if (this.rollbackMode === "row") {
         await this.rollbackPostedRow();
-      } else {
-        await this.rollbackPostedBatch();
+        return;
       }
+
+      await this.rollbackPostedBatch();
     },
 
     async rollbackPostedBatch() {
-      if (!this.rollbackBatch?.id) return;
+      if (!this.rollbackBatch?.id) {
+        return;
+      }
 
       this.rollingBack = true;
       this.error = "";
       this.success = "";
 
       try {
-        const res = await http.post(
+        const response = await http.post(
           `/payroll-batches/${this.rollbackBatch.id}/rollback`,
           {
-            reason: this.rollbackReason,
+            reason:
+              this.rollbackReason.trim(),
           },
         );
 
         this.success =
-          res.data?.message ||
+          response.data?.message ||
           "Payroll batch rolled back successfully.";
+
+        const rolledBackId =
+          this.rollbackBatch.id;
 
         this.rollbackModal?.hide();
 
-        const currentPage = this.batchesMeta.current_page || 1;
-        const rolledBackId = this.rollbackBatch.id;
+        await this.loadBatches(
+          this.batchesMeta.current_page ||
+            1,
+        );
 
-        await this.loadBatches(currentPage);
-
-        if (this.selectedBatch?.id === rolledBackId) {
-          await this.loadBatch(rolledBackId);
+        if (
+          this.selectedBatch?.id ===
+          rolledBackId
+        ) {
+          await this.loadBatch(
+            rolledBackId,
+          );
         }
 
-        this.rollbackBatch = null;
-        this.rollbackRow = null;
-        this.rollbackReason = "";
-        this.rollbackMode = "batch";
-      } catch (e) {
-        this.error = e?.response?.data?.message || "Failed to rollback payroll batch.";
+        this.resetRollbackState();
+      } catch (error) {
+        this.error = this.errorMessage(
+          error,
+          "Failed to roll back payroll batch.",
+        );
       } finally {
         this.rollingBack = false;
       }
     },
 
     async rollbackPostedRow() {
-      if (!this.rollbackBatch?.id || !this.rollbackRow?.id) return;
+      if (
+        !this.rollbackBatch?.id ||
+        !this.rollbackRow?.id
+      ) {
+        return;
+      }
 
-      const rowId = this.rollbackRow.id;
+      const rowId =
+        this.rollbackRow.id;
 
       this.rollingBack = true;
       this.rollingBackRowId = rowId;
+
       this.error = "";
       this.success = "";
 
       try {
-        const res = await http.post(
+        const response = await http.post(
           `/payroll-batches/${this.rollbackBatch.id}/rows/${rowId}/rollback`,
           {
-            reason: this.rollbackReason,
+            reason:
+              this.rollbackReason.trim(),
           },
         );
 
         this.success =
-          res.data?.message ||
+          response.data?.message ||
           "Payroll row rolled back successfully.";
 
         this.rollbackModal?.hide();
 
-        await this.loadBatches(this.batchesMeta.current_page || 1);
+        await this.loadBatches(
+          this.batchesMeta.current_page ||
+            1,
+        );
 
         if (this.selectedBatch?.id) {
-          await this.loadBatch(this.selectedBatch.id);
+          await this.loadBatch(
+            this.selectedBatch.id,
+          );
         }
 
-        this.rollbackBatch = null;
-        this.rollbackRow = null;
-        this.rollbackReason = "";
-        this.rollbackMode = "batch";
-      } catch (e) {
-        this.error = e?.response?.data?.message || "Failed to rollback payroll row.";
+        this.resetRollbackState();
+      } catch (error) {
+        this.error = this.errorMessage(
+          error,
+          "Failed to roll back payroll row.",
+        );
       } finally {
         this.rollingBack = false;
         this.rollingBackRowId = null;
       }
     },
 
-    replaceRow(updated) {
-      if (!updated?.id) return;
+    resetRollbackState() {
+      this.rollbackBatch = null;
+      this.rollbackRow = null;
+      this.rollbackReason = "";
+      this.rollbackMode = "batch";
+    },
 
-      const idx = this.rows.findIndex((r) => Number(r.id) === Number(updated.id));
+    replaceRow(updatedRow) {
+      if (!updatedRow?.id) {
+        return;
+      }
 
-      if (idx >= 0) {
-        this.rows.splice(idx, 1, updated);
+      const index = this.rows.findIndex(
+        (row) =>
+          Number(row.id) ===
+          Number(updatedRow.id),
+      );
+
+      if (index >= 0) {
+        this.rows.splice(
+          index,
+          1,
+          updatedRow,
+        );
       }
     },
   },
@@ -1415,6 +2830,7 @@ export default {
 }
 
 .summary-box {
+  height: 100%;
   border: 1px solid #e2e8f0;
   background: #fff;
   border-radius: 16px;
@@ -1443,42 +2859,49 @@ export default {
 }
 
 .review-table-wrap {
-  overflow-x: hidden;
+  overflow-x: auto;
   border-radius: 16px;
 }
 
 .review-table {
   width: 100%;
+  min-width: 1150px;
   table-layout: fixed;
 }
 
 .review-table th:nth-child(1),
 .review-table td:nth-child(1) {
-  width: 17%;
+  width: 16%;
 }
 
 .review-table th:nth-child(2),
 .review-table td:nth-child(2) {
-  width: 11%;
+  width: 10%;
 }
 
 .review-table th:nth-child(3),
-.review-table td:nth-child(3),
+.review-table td:nth-child(3) {
+  width: 10%;
+}
+
 .review-table th:nth-child(4),
-.review-table td:nth-child(4),
+.review-table td:nth-child(4) {
+  width: 16%;
+}
+
 .review-table th:nth-child(5),
 .review-table td:nth-child(5) {
-  width: 10%;
+  width: 9%;
 }
 
 .review-table th:nth-child(6),
 .review-table td:nth-child(6) {
-  width: 9%;
+  width: 8%;
 }
 
 .review-table th:nth-child(7),
 .review-table td:nth-child(7) {
-  width: 9%;
+  width: 8%;
 }
 
 .review-table th:nth-child(8),
@@ -1488,7 +2911,7 @@ export default {
 
 .review-table th:nth-child(9),
 .review-table td:nth-child(9) {
-  width: 10%;
+  width: 9%;
 }
 
 .review-table th,
@@ -1511,12 +2934,21 @@ export default {
   gap: 4px;
 }
 
+.allocation-list {
+  border-top: 1px dashed #cbd5e1;
+  padding-top: 6px;
+}
+
+.allocation-item + .allocation-item {
+  margin-top: 2px;
+}
+
 .zero-row {
   background: #fffaf0;
 }
 
 .skipped-row {
-  opacity: 0.7;
+  opacity: 0.72;
   background: #f8fafc;
 }
 
@@ -1535,8 +2967,11 @@ export default {
 }
 
 .rolled-back-row {
-  opacity: 0.7;
+  opacity: 0.76;
   background: #f1f5f9;
+}
+
+.rolled-back-row input {
   text-decoration: line-through;
 }
 
@@ -1550,10 +2985,6 @@ export default {
 
 .table td:last-child .btn {
   margin-bottom: 4px;
-}
-
-.table td:last-child {
-  white-space: nowrap;
 }
 
 .form-control,
@@ -1576,8 +3007,12 @@ export default {
 }
 
 @media (max-width: 767.98px) {
-  .table-responsive {
-    overflow-x: visible !important;
+  .review-table-wrap {
+    overflow-x: visible;
+  }
+
+  .review-table {
+    min-width: 0;
   }
 
   .review-table,

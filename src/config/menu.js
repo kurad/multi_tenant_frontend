@@ -119,7 +119,7 @@ export const MENU_ADMIN = [
             label: "Matrix Report",
             icon: "bi-table",
             to: "/admin/reports/monthly-matrix",
-          }
+          },
         ],
       },
 
@@ -161,8 +161,27 @@ export const MENU_ADMIN = [
       {
         label: "Settings",
         icon: "bi-gear",
-        to: "/admin/settings/financial-years",
         roles: [ROLES.ADMIN, ROLES.TREASURER],
+        children: [
+          {
+            label: "Financial Years",
+            icon: "bi-calendar-range",
+            to: "/admin/settings/financial-years",
+            roles: [ROLES.ADMIN, ROLES.TREASURER],
+          },
+          {
+            label: "FY Closure",
+            icon: "bi-calendar2-check",
+            to: "/admin/financial-year-closures",
+            roles: [ROLES.ADMIN, ROLES.TREASURER],
+          },
+          {
+            label: "Group Rules",
+            icon: "bi bi-sliders",
+            to: "/admin/settings/rules",
+            roles: ["admin"],
+          },
+        ],
       },
     ],
   },

@@ -27,17 +27,105 @@
       </div>
 
       <div class="d-flex gap-2 flex-wrap">
-        <button class="btn btn-outline-success" @click="openImport">
+        <button
+          class="btn btn-outline-success"
+          :disabled="!isViewingActiveYear"
+          @click="openImport"
+        >
           <i class="bi bi-upload me-2"></i>Import Members
         </button>
 
-        <button class="btn btn-primary" @click="openCreate">
+        <button
+          class="btn btn-primary"
+          :disabled="!isViewingActiveYear"
+          @click="openCreate"
+        >
           <i class="bi bi-person-plus me-2"></i>Add Member
         </button>
       </div>
     </div>
 
     <div v-if="error" class="alert alert-danger">{{ error }}</div>
+
+    <!-- Financial year selector -->
+    <div class="card shadow-sm border-0 mb-3">
+      <div class="card-body">
+        <div class="row g-3 align-items-end">
+          <div class="col-12 col-md-5 col-lg-4">
+            <label class="form-label small text-muted mb-1">
+              Financial Year
+            </label>
+            <select
+              v-model="selectedFinancialYearId"
+              class="form-select"
+              :disabled="loadingYears || loading"
+              @change="onFinancialYearChanged"
+            >
+              <option
+                v-for="year in financialYears"
+                :key="year.id"
+                :value="String(year.id)"
+              >
+                {{ financialYearLabel(year) }}
+              </option>
+            </select>
+          </div>
+
+          <div class="col-12 col-md">
+            <div
+              v-if="selectedFinancialYear"
+              class="financial-year-summary"
+            >
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                <strong>{{ financialYearLabel(selectedFinancialYear) }}</strong>
+
+                <span
+                  class="badge rounded-pill"
+                  :class="
+                    isViewingActiveYear
+                      ? 'text-bg-success'
+                      : 'text-bg-secondary'
+                  "
+                >
+                  {{ isViewingActiveYear ? "Active year" : "Inactive year" }}
+                </span>
+              </div>
+
+              <div class="small text-muted mt-1">
+                {{ formatDate(selectedFinancialYear.start_date) }}
+                –
+                {{ formatDate(selectedFinancialYear.end_date) }}
+              </div>
+            </div>
+          </div>
+
+          <div
+            v-if="!isViewingActiveYear"
+            class="col-12 col-lg-auto"
+          >
+            <button
+              type="button"
+              class="btn btn-outline-primary"
+              :disabled="loading"
+              @click="goToActiveYear"
+            >
+              <i class="bi bi-calendar-check me-1"></i>
+              Return to active year
+            </button>
+          </div>
+        </div>
+
+        <div
+          v-if="!isViewingActiveYear"
+          class="alert alert-warning border mt-3 mb-0 py-2"
+        >
+          <i class="bi bi-info-circle me-1"></i>
+          You are viewing an inactive financial year. Opening balances may
+          still be entered until the year is formally closed. Operational
+          entries and commitments remain limited to the active year.
+        </div>
+      </div>
+    </div>
 
     <!-- Filters -->
     <div class="card shadow-sm border-0 mb-3">
@@ -229,7 +317,7 @@
                     <i class="bi bi-eye me-1"></i>View
                   </button>
                   <button
-                    v-else
+                    v-else-if="canManageOpeningBalances"
                     type="button"
                     class="badge text-bg-warning border-0"
                     style="cursor: pointer"
@@ -237,6 +325,9 @@
                   >
                     <i class="bi bi-plus-circle me-1"></i>Set
                   </button>
+                  <span v-else class="badge text-bg-light border text-muted">
+                    None
+                  </span>
                 </td>
 
                 <td>
@@ -250,7 +341,7 @@
                     <i class="bi bi-eye me-1"></i>View
                   </button>
                   <button
-                    v-else
+                    v-else-if="isViewingActiveYear"
                     type="button"
                     class="badge text-bg-warning border-0"
                     style="cursor: pointer"
@@ -258,6 +349,9 @@
                   >
                     <i class="bi bi-plus-circle me-1"></i>Set
                   </button>
+                  <span v-else class="badge text-bg-light border text-muted">
+                    None
+                  </span>
                 </td>
 
                 <td class="text-end position-relative">
@@ -298,7 +392,7 @@
                     </button>
 
                     <button
-                      v-if="!m.opening_balance_any"
+                      v-if="canManageOpeningBalances && !m.opening_balance_any"
                       class="action-item"
                       type="button"
                       @click="
@@ -310,7 +404,7 @@
                     </button>
 
                     <button
-                      v-if="!m.commitment_active"
+                      v-if="isViewingActiveYear && !m.commitment_active"
                       class="action-item"
                       type="button"
                       @click="
@@ -451,12 +545,17 @@
                     :class="
                       m.opening_balance_any
                         ? 'btn-outline-success'
-                        : 'btn-outline-warning'
+                        : canManageOpeningBalances
+                          ? 'btn-outline-warning'
+                          : 'btn-outline-secondary'
                     "
+                    :disabled="!m.opening_balance_any && !canManageOpeningBalances"
                     @click="
                       m.opening_balance_any
                         ? viewOpeningBalance(m)
-                        : openOpeningBalance(m)
+                        : canManageOpeningBalances
+                          ? openOpeningBalance(m)
+                          : null
                     "
                   >
                     <i
@@ -471,10 +570,17 @@
                     :class="
                       m.commitment_active
                         ? 'btn-outline-success'
-                        : 'btn-outline-warning'
+                        : isViewingActiveYear
+                          ? 'btn-outline-warning'
+                          : 'btn-outline-secondary'
                     "
+                    :disabled="!m.commitment_active && !isViewingActiveYear"
                     @click="
-                      m.commitment_active ? viewCommitment(m) : openCommitment(m)
+                      m.commitment_active
+                        ? viewCommitment(m)
+                        : isViewingActiveYear
+                          ? openCommitment(m)
+                          : null
                     "
                   >
                     <i
@@ -577,12 +683,14 @@
     <OpeningBalanceModal
       ref="openingBalanceModal"
       :members="rows"
+      :financial-year="selectedFinancialYear"
       @saved="onOpeningSaved"
     />
 
     <CommitmentModal
       ref="commitmentModal"
       :members="rows"
+      :financial-year="selectedFinancialYear"
       @saved="onCommitmentSaved"
     />
 
@@ -593,6 +701,7 @@
 
 <script>
 import { listMembers, toggleMemberActive } from "@/services/members";
+import http from "@/services/http";
 
 import MemberModal from "@/components/MemberModal.vue";
 import OpeningBalanceModal from "@/components/OpeningBalanceModal.vue";
@@ -615,7 +724,11 @@ export default {
   data() {
     return {
       loading: false,
+      loadingYears: false,
       error: "",
+
+      financialYears: [],
+      selectedFinancialYearId: "",
 
       filters: { q: "", role: "", is_active: "" },
       page: 1,
@@ -635,6 +748,59 @@ export default {
   },
 
   computed: {
+    selectedFinancialYear() {
+      return (
+        this.financialYears.find(
+          (year) => String(year.id) === String(this.selectedFinancialYearId)
+        ) || null
+      );
+    },
+
+    activeFinancialYear() {
+      return (
+        this.financialYears.find(
+          (year) => Boolean(year.is_active) || year.status === "active"
+        ) || null
+      );
+    },
+
+    isViewingActiveYear() {
+      if (!this.selectedFinancialYear) return false;
+
+      return (
+        Boolean(this.selectedFinancialYear.is_active) ||
+        this.selectedFinancialYear.status === "active"
+      );
+    },
+
+    canManageOpeningBalances() {
+      return Boolean(this.selectedFinancialYear?.id);
+    },
+
+    selectedYearStartPeriod() {
+      return this.periodFromDate(this.selectedFinancialYear?.start_date);
+    },
+
+    selectedYearEndPeriod() {
+      return this.periodFromDate(this.selectedFinancialYear?.end_date);
+    },
+
+    selectedAsOfPeriod() {
+      const current = this.monthKeyToday();
+
+      if (!this.selectedFinancialYear) return current;
+
+      if (current < this.selectedYearStartPeriod) {
+        return this.selectedYearStartPeriod;
+      }
+
+      if (current > this.selectedYearEndPeriod) {
+        return this.selectedYearEndPeriod;
+      }
+
+      return current;
+    },
+
     activeFilterCount() {
       let n = 0;
       if (this.filters.q) n++;
@@ -655,6 +821,123 @@ export default {
   },
 
   methods: {
+    normalizeFinancialYears(payload) {
+      const raw = payload?.data ?? payload ?? [];
+
+      if (Array.isArray(raw)) return raw;
+      if (Array.isArray(raw?.data)) return raw.data;
+
+      return [];
+    },
+
+    financialYearLabel(year) {
+      if (!year) return "Financial year";
+
+      return (
+        year.name ||
+        year.year_key ||
+        year.label ||
+        `${this.formatDate(year.start_date)} – ${this.formatDate(year.end_date)}`
+      );
+    },
+
+    formatDate(value) {
+      if (!value) return "-";
+
+      const date = new Date(`${String(value).slice(0, 10)}T00:00:00`);
+
+      if (Number.isNaN(date.getTime())) return String(value);
+
+      return new Intl.DateTimeFormat("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }).format(date);
+    },
+
+    periodFromDate(value) {
+      if (!value) return "";
+      return String(value).slice(0, 7);
+    },
+
+    async loadFinancialYears() {
+      this.loadingYears = true;
+
+      try {
+        const res = await http.get("/financial-year-rules");
+
+        this.financialYears = this.normalizeFinancialYears(res.data).sort(
+          (a, b) =>
+            String(b.start_date || b.year_key || "").localeCompare(
+              String(a.start_date || a.year_key || "")
+            )
+        );
+
+        const active = this.financialYears.find(
+          (year) => Boolean(year.is_active) || year.status === "active"
+        );
+
+        const savedFinancialYearId = localStorage.getItem(
+          "members_financial_year_rule_id"
+        );
+
+        const savedExists =
+          savedFinancialYearId &&
+          this.financialYears.some(
+            (year) =>
+              String(year.id) === String(savedFinancialYearId)
+          );
+
+        if (savedExists) {
+          this.selectedFinancialYearId =
+            String(savedFinancialYearId);
+        } else if (
+          !this.selectedFinancialYearId ||
+          !this.financialYears.some(
+            (year) =>
+              String(year.id) ===
+              String(this.selectedFinancialYearId)
+          )
+        ) {
+          this.selectedFinancialYearId = active
+            ? String(active.id)
+            : this.financialYears[0]
+              ? String(this.financialYears[0].id)
+              : "";
+        }
+      } catch (e) {
+        this.error =
+          e?.response?.data?.message ||
+          "Failed to load financial years";
+        this.financialYears = [];
+        this.selectedFinancialYearId = "";
+      } finally {
+        this.loadingYears = false;
+      }
+    },
+
+    async onFinancialYearChanged() {
+      if (this.selectedFinancialYearId) {
+        localStorage.setItem(
+          "members_financial_year_rule_id",
+          String(this.selectedFinancialYearId)
+        );
+      }
+
+      this.page = 1;
+      await this.load();
+    },
+
+    async goToActiveYear() {
+      if (!this.activeFinancialYear) return;
+
+      this.selectedFinancialYearId = String(
+        this.activeFinancialYear.id
+      );
+      this.page = 1;
+      await this.load();
+    },
+
     toggleMenu(id) {
       this.openMenuId = this.openMenuId === id ? null : id;
     },
@@ -684,12 +967,29 @@ export default {
     },
 
     openOpeningBalance(member) {
-      const period = this.monthKeyToday();
-      this.$refs.openingBalanceModal?.openForMember(member, period);
+      if (!this.selectedFinancialYear?.id) {
+        this.error = "Select a financial year first.";
+        return;
+      }
+
+      const period =
+        this.selectedYearStartPeriod || this.monthKeyToday();
+
+      this.$refs.openingBalanceModal?.openForMember(
+        member,
+        {
+          period,
+          financialYear: this.selectedFinancialYear,
+        }
+      );
     },
 
     viewOpeningBalance(member) {
-      this.$refs.viewOpeningBalanceModal?.open(member);
+      this.$refs.viewOpeningBalanceModal?.open(
+        member,
+        this.selectedAsOfPeriod,
+        Number(this.selectedFinancialYearId)
+      );
     },
 
     async onOpeningSaved() {
@@ -697,12 +997,25 @@ export default {
     },
 
     openCommitment(member) {
-      const startPeriod = this.monthKeyToday();
-      this.$refs.commitmentModal?.openForMember(member, startPeriod);
+      if (!this.isViewingActiveYear) return;
+
+      const startPeriod = this.selectedAsOfPeriod;
+
+      this.$refs.commitmentModal?.openForMember(
+        member,
+        {
+          period: startPeriod,
+          financialYear: this.selectedFinancialYear,
+        }
+      );
     },
 
     viewCommitment(member) {
-      this.$refs.viewCommitmentModal?.open(member, this.monthKeyToday());
+      this.$refs.viewCommitmentModal?.open(
+        member,
+        this.selectedAsOfPeriod,
+        Number(this.selectedFinancialYearId)
+      );
     },
 
     async onCommitmentSaved() {
@@ -710,7 +1023,12 @@ export default {
     },
 
     openStatement(member) {
-      this.$router.push(`/admin/members/${member.id}/financial-statement`);
+      this.$router.push({
+        path: `/admin/members/${member.id}/financial-statement`,
+        query: {
+          financial_year_rule_id: this.selectedFinancialYearId,
+        },
+      });
     },
 
     async load() {
@@ -719,23 +1037,48 @@ export default {
       this.closeMenu();
 
       try {
-        const period = this.monthKeyToday();
+        if (!this.selectedFinancialYearId) {
+          this.rows = [];
+          this.meta = {
+            current_page: 1,
+            last_page: 1,
+            from: 0,
+            to: 0,
+            total: 0,
+          };
+          return;
+        }
+
+        const period = this.selectedAsOfPeriod;
 
         const res = await listMembers({
           ...this.filters,
           page: this.page,
+          financial_year_rule_id: this.selectedFinancialYearId,
           as_of_period: period,
-          period,
         });
 
-        this.rows = Array.isArray(res.data?.data) ? res.data.data : [];
+        /*
+         * Revised backend response:
+         * {
+         *   financial_year: {...},
+         *   data: { data: [...], current_page: ... }
+         * }
+         */
+        const paginator = res.data?.data ?? res.data ?? {};
+
+        this.rows = Array.isArray(paginator?.data)
+          ? paginator.data
+          : Array.isArray(paginator)
+            ? paginator
+            : [];
 
         this.meta = {
-          current_page: Number(res.data?.current_page || 1),
-          last_page: Number(res.data?.last_page || 1),
-          from: Number(res.data?.from || 0),
-          to: Number(res.data?.to || 0),
-          total: Number(res.data?.total || 0),
+          current_page: Number(paginator?.current_page || 1),
+          last_page: Number(paginator?.last_page || 1),
+          from: Number(paginator?.from || 0),
+          to: Number(paginator?.to || 0),
+          total: Number(paginator?.total || 0),
         };
       } catch (e) {
         this.error = e?.response?.data?.message || "Failed to load members";
@@ -764,10 +1107,12 @@ export default {
     },
 
     openCreate() {
+      if (!this.isViewingActiveYear) return;
       this.showCreate = true;
     },
 
     openImport() {
+      if (!this.isViewingActiveYear) return;
       this.showImport = true;
     },
 
@@ -805,8 +1150,9 @@ export default {
     },
   },
 
-  mounted() {
-    this.load();
+  async mounted() {
+    await this.loadFinancialYears();
+    await this.load();
     document.addEventListener("click", this.onDocClick);
   },
 
@@ -818,6 +1164,13 @@ export default {
 </script>
 
 <style scoped>
+
+.financial-year-summary {
+  min-height: 42px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
 .avatar {
   width: 40px;
   height: 40px;

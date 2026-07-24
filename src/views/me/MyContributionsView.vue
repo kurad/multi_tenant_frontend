@@ -9,6 +9,11 @@
         </div>
 
         <div class="mt-2 d-flex flex-wrap gap-2 align-items-center">
+          <span v-if="selectedFinancialYear" class="badge text-bg-light border">
+            <i class="bi bi-calendar-check me-1"></i>
+            {{ selectedFinancialYear.year_key }}
+          </span>
+
           <span class="badge text-bg-light border">
             Range:
             <strong class="ms-1">{{ filters.from }}</strong>
@@ -31,13 +36,47 @@
       </div>
 
       <div class="d-flex flex-wrap gap-2 align-items-end">
+        <div style="min-width: 180px">
+          <label class="form-label small text-muted mb-1">
+            Financial Year
+          </label>
+          <select
+            v-model="filters.financial_year_rule_id"
+            class="form-select form-select-sm"
+            :disabled="loadingAny || financialYears.length === 0"
+            @change="onFinancialYearChanged"
+          >
+            <option
+              v-for="fy in financialYears"
+              :key="fy.id"
+              :value="fy.id"
+            >
+              {{ fy.year_key }} {{ fy.is_active ? "(active)" : "" }}
+            </option>
+          </select>
+        </div>
+
         <div>
           <label class="form-label small text-muted mb-1">From</label>
-          <input v-model="filters.from" type="date" class="form-control form-control-sm" />
+          <input
+            v-model="filters.from"
+            type="date"
+            class="form-control form-control-sm"
+            :min="financialYearStart"
+            :max="financialYearEnd"
+            :disabled="loadingAny"
+          />
         </div>
         <div>
           <label class="form-label small text-muted mb-1">To</label>
-          <input v-model="filters.to" type="date" class="form-control form-control-sm" />
+          <input
+            v-model="filters.to"
+            type="date"
+            class="form-control form-control-sm"
+            :min="financialYearStart"
+            :max="financialYearEnd"
+            :disabled="loadingAny"
+          />
         </div>
 
         <button
@@ -74,8 +113,18 @@
                 </div>
 
                 <div class="small text-muted mt-2" v-if="nextDue">
-                  Due <strong>{{ nextDue.next_due_date }}</strong> • Period
-                  <strong>{{ nextDue.next_due_period }}</strong>
+                  <template v-if="isCurrentFinancialYear">
+                    Due <strong>{{ nextDue.next_due_date || "—" }}</strong> • Period
+                    <strong>{{ nextDue.next_due_period || "—" }}</strong>
+                  </template>
+
+                  <template v-else-if="isFutureFinancialYear">
+                    This financial year has not started yet.
+                  </template>
+
+                  <template v-else>
+                    Historical financial year.
+                  </template>
                 </div>
 
                 <div class="d-flex flex-wrap gap-2 mt-2" v-if="nextDue">
@@ -115,7 +164,7 @@
               <div class="min-w-0">
                 <div class="text-muted small">Funding & credit</div>
 
-                <div class="mt-2 d-grid gap-2" v-if="nextDue">
+                <div class="mt-2 d-grid gap-2" v-if="nextDue && isCurrentFinancialYear">
                   <div class="kpi-mini">
                     <div class="text-muted small">Funded for {{ nextDue.next_due_period }}</div>
                     <div class="fw-bold">
@@ -133,7 +182,15 @@
                   </div>
                 </div>
 
-                <div v-else class="text-muted mt-2">—</div>
+                <div v-else class="text-muted mt-2">
+                  {{
+                    isFutureFinancialYear
+                      ? "Available when this year starts."
+                      : isHistoricalFinancialYear
+                        ? "Historical year selected."
+                        : "—"
+                  }}
+                </div>
               </div>
 
               <div class="kpi-icon bg-light text-primary">
@@ -403,17 +460,17 @@ import { getUser } from "@/services/auth";
 
 export default {
   data() {
-    const today = new Date();
-    const start = new Date();
-    start.setDate(1);
-
     return {
       me: getUser(),
       activeTab: "allocation",
 
+      financialYears: [],
+      activeFinancialYearId: null,
+
       filters: {
-        from: this.toYmd(start),
-        to: this.toYmd(today),
+        financial_year_rule_id: "",
+        from: "",
+        to: "",
       },
 
       rangeError: "",
@@ -453,6 +510,55 @@ export default {
   },
 
   computed: {
+    selectedFinancialYear() {
+      return (
+        this.financialYears.find(
+          (fy) =>
+            String(fy.id) ===
+            String(this.filters.financial_year_rule_id),
+        ) || null
+      );
+    },
+
+    financialYearStart() {
+      return this.dateKey(
+        this.selectedFinancialYear?.start_date,
+      );
+    },
+
+    financialYearEnd() {
+      return this.dateKey(
+        this.selectedFinancialYear?.end_date,
+      );
+    },
+
+    isCurrentFinancialYear() {
+      const fy = this.selectedFinancialYear;
+      if (!fy) return false;
+
+      const today = this.toYmd(new Date());
+
+      return (
+        Boolean(fy.is_active) &&
+        today >= this.financialYearStart &&
+        today <= this.financialYearEnd
+      );
+    },
+
+    isFutureFinancialYear() {
+      const start = this.financialYearStart;
+      if (!start) return false;
+
+      return this.toYmd(new Date()) < start;
+    },
+
+    isHistoricalFinancialYear() {
+      const end = this.financialYearEnd;
+      if (!end) return false;
+
+      return this.toYmd(new Date()) > end;
+    },
+
     loadingAny() {
       return this.loadingRecords || this.loadingAllocation || this.loadingNextDue;
     },
@@ -519,20 +625,165 @@ export default {
 
     dueBadge(hint) {
       return (
-        { overdue: "text-bg-danger", due_soon: "text-bg-warning", ok: "text-bg-success" }[hint] ||
-        "text-bg-secondary"
+        {
+          overdue: "text-bg-danger",
+          due_soon: "text-bg-warning",
+          ok: "text-bg-success",
+          future_financial_year: "text-bg-info",
+          historical_financial_year: "text-bg-secondary",
+          no_commitment: "text-bg-warning",
+        }[hint] || "text-bg-secondary"
       );
     },
 
     dueLabel(hint) {
       if (hint === "overdue") return "Overdue";
       if (hint === "due_soon") return "Due soon";
+      if (hint === "future_financial_year") return "Future year";
+      if (hint === "historical_financial_year") return "Historical year";
+      if (hint === "no_commitment") return "No commitment";
       return "On track";
+    },
+
+    fyStorageKey() {
+      return "my_contributions_financial_year";
+    },
+
+    dateKey(value) {
+      return value ? String(value).slice(0, 10) : "";
+    },
+
+    async loadFinancialYears() {
+      try {
+        const response = await http.get(
+          "/financial-year-rules",
+          {
+            params: { per_page: 200 },
+          },
+        );
+
+        const root =
+          response.data?.data ?? response.data ?? [];
+
+        const list = Array.isArray(root?.data)
+          ? root.data
+          : Array.isArray(root)
+            ? root
+            : [];
+
+        this.financialYears = [...list].sort(
+          (a, b) =>
+            Number(Boolean(b.is_active)) -
+              Number(Boolean(a.is_active)) ||
+            String(b.start_date || "").localeCompare(
+              String(a.start_date || ""),
+            ),
+        );
+
+        const active =
+          this.financialYears.find(
+            (fy) => Boolean(fy.is_active),
+          ) ||
+          this.financialYears[0] ||
+          null;
+
+        this.activeFinancialYearId =
+          active?.id || null;
+
+        const saved = localStorage.getItem(
+          this.fyStorageKey(),
+        );
+
+        const savedExists =
+          saved &&
+          this.financialYears.some(
+            (fy) => String(fy.id) === String(saved),
+          );
+
+        this.filters.financial_year_rule_id =
+          savedExists
+            ? Number(saved)
+            : this.activeFinancialYearId || "";
+
+        this.applySelectedFinancialYearRange();
+      } catch (error) {
+        this.financialYears = [];
+        this.activeFinancialYearId = null;
+
+        this.error =
+          error?.response?.data?.message ||
+          "Failed to load financial years.";
+      }
+    },
+
+    applySelectedFinancialYearRange() {
+      const fy = this.selectedFinancialYear;
+
+      if (!fy) {
+        this.filters.from = "";
+        this.filters.to = "";
+        return;
+      }
+
+      this.filters.from = this.financialYearStart;
+      this.filters.to = this.financialYearEnd;
+    },
+
+    async onFinancialYearChanged() {
+      localStorage.setItem(
+        this.fyStorageKey(),
+        String(
+          this.filters.financial_year_rule_id || "",
+        ),
+      );
+
+      this.applySelectedFinancialYearRange();
+      await this.refreshAll();
+    },
+
+    normalizeDateRange() {
+      const fy = this.selectedFinancialYear;
+
+      if (!fy) {
+        this.rangeError = "Select a financial year.";
+        return false;
+      }
+
+      const start = this.financialYearStart;
+      const end = this.financialYearEnd;
+
+      if (
+        !this.filters.from ||
+        this.filters.from < start ||
+        this.filters.from > end
+      ) {
+        this.filters.from = start;
+      }
+
+      if (
+        !this.filters.to ||
+        this.filters.to < start ||
+        this.filters.to > end
+      ) {
+        this.filters.to = end;
+      }
+
+      if (this.filters.from > this.filters.to) {
+        this.filters.from = start;
+        this.filters.to = end;
+      }
+
+      return true;
     },
 
     // ---- range handling ----
     validateRange() {
       this.rangeError = "";
+
+      if (!this.normalizeDateRange()) {
+        return false;
+      }
+
       if (!this.filters.from || !this.filters.to) return true;
 
       const a = new Date(this.filters.from);
@@ -569,12 +820,34 @@ export default {
 
     async loadNextDue() {
       this.loadingNextDue = true;
+
+      if (!this.isCurrentFinancialYear) {
+        this.nextDue = {
+          financial_year:
+            this.selectedFinancialYear?.year_key || null,
+          next_due_period: null,
+          next_due_date: null,
+          amount_due: 0,
+          commitment_amount: 0,
+          already_funded: 0,
+          credit_balance: 0,
+          hint: this.isFutureFinancialYear
+            ? "future_financial_year"
+            : "historical_financial_year",
+        };
+
+        this.loadingNextDue = false;
+        return;
+      }
+
       try {
         const res = await http.get("/me/next-due");
         this.nextDue = res.data?.data || null;
       } catch (e) {
         this.nextDue = null;
-        this.nextDueError = e?.response?.data?.message || "Failed to load next due.";
+        this.nextDueError =
+          e?.response?.data?.message ||
+          "Failed to load next due.";
       } finally {
         this.loadingNextDue = false;
       }
@@ -589,7 +862,12 @@ export default {
         }
 
         const res = await http.get(`/members/${this.me.id}/contributions/summary`, {
-          params: { from: this.filters.from, to: this.filters.to },
+          params: {
+            financial_year_rule_id:
+              this.filters.financial_year_rule_id,
+            from: this.filters.from,
+            to: this.filters.to,
+          },
         });
 
         this.summary = res.data?.summary || this.summary;
@@ -602,7 +880,15 @@ export default {
           return String(b.expected_date || "").localeCompare(String(a.expected_date || ""));
         });
       } catch (e) {
-        this.recordsError = e?.response?.data?.message || "Failed to load contribution records.";
+        const message =
+          e?.response?.data?.message ||
+          "Failed to load contribution records.";
+
+        this.recordsError = String(message).includes(
+          "outside the selected financial year",
+        )
+          ? "The requested range is outside the selected financial year."
+          : message;
         if (!this.error) this.error = this.recordsError;
       } finally {
         this.loadingRecords = false;
@@ -616,7 +902,12 @@ export default {
         const toMonth = String(this.filters.to || "").slice(0, 7);
 
         const res = await http.get(`/me/contributions/allocation`, {
-          params: { from: fromMonth, to: toMonth },
+          params: {
+            financial_year_rule_id:
+              this.filters.financial_year_rule_id,
+            from: fromMonth,
+            to: toMonth,
+          },
         });
 
         const data = res.data?.data || res.data || {};
@@ -624,7 +915,15 @@ export default {
         this.allocationRows = Array.isArray(data.allocation) ? data.allocation : [];
       } catch (e) {
         this.allocationRows = [];
-        this.allocError = e?.response?.data?.message || "Failed to load allocation.";
+        const message =
+          e?.response?.data?.message ||
+          "Failed to load allocation.";
+
+        this.allocError = String(message).includes(
+          "outside the selected financial year",
+        )
+          ? "The allocation range is outside the selected financial year."
+          : message;
         // don't override global error if records loaded fine
         if (!this.error) this.error = this.allocError;
       } finally {
@@ -633,8 +932,18 @@ export default {
     },
   },
 
-  mounted() {
-    this.refreshAll();
+  async mounted() {
+    await this.loadFinancialYears();
+
+    if (this.filters.financial_year_rule_id) {
+      await this.refreshAll();
+    }
+  },
+
+  beforeUnmount() {
+    if (this.debounceT) {
+      clearTimeout(this.debounceT);
+    }
   },
 };
 </script>

@@ -5,10 +5,10 @@
       class="loans-hero d-flex flex-wrap justify-content-between align-items-start gap-2 mb-4"
     >
       <div>
-        <h3 class="fw-bold mb-1">Admin Loans</h3>
+        <h3 class="fw-bold mb-1">Loans Management</h3>
         <div class="text-muted small">
-          Disburse new loans, migrate existing live loans, record repayments,
-          top up installment loans, and monitor risk signals.
+          Disburse new loans, record repayments,
+          loans top up, and monitor risk signals.
         </div>
 
         <div class="mt-2 d-flex flex-wrap gap-2 align-items-center">
@@ -148,7 +148,7 @@
     <div class="card shadow-sm border-0 mb-3">
       <div class="card-body">
         <div class="row g-2 align-items-end">
-          <div class="col-12 col-md-6 col-lg-4">
+          <div class="col-12 col-md-6 col-lg-5">
             <label class="form-label small text-muted mb-1">Member</label>
             <select
               v-model="filters.user_id"
@@ -165,24 +165,7 @@
               Selected member can be used for disbursement or migration.
             </div>
           </div>
-
-          <div class="col-12 col-md-6 col-lg-2">
-            <label class="form-label small text-muted mb-1">Status</label>
-            <select
-              v-model="filters.status"
-              class="form-select form-select-sm"
-              :disabled="loadingLoans || insightsLoading"
-            >
-              <option value="">All</option>
-              <option value="pending">Pending</option>
-              <option value="approved">Approved</option>
-              <option value="active">Active</option>
-              <option value="completed">Completed</option>
-              <option value="defaulted">Defaulted</option>
-            </select>
-          </div>
-
-          <div class="col-12 col-lg-4">
+          <div class="col-12 col-lg-5">
             <label class="form-label small text-muted mb-1">Search</label>
             <div class="input-group input-group-sm">
               <span class="input-group-text bg-white"
@@ -215,10 +198,9 @@
               @change="applyFilters"
               :disabled="loadingLoans || insightsLoading"
             >
-              <option :value="10">10</option>
-              <option :value="15">15</option>
               <option :value="25">25</option>
               <option :value="50">50</option>
+              <option :value="100">100</option>
             </select>
           </div>
 
@@ -271,146 +253,287 @@
         </div>
       </div>
     </div>
+    <!-- Loan status tabs -->
+    <div class="card shadow-sm border-0 mb-3">
+      <div class="card-body py-2">
+        <div
+          class="d-flex flex-wrap justify-content-between align-items-center gap-2"
+        >
+          <ul class="nav nav-pills compact-tabs">
+            <li class="nav-item">
+              <button
+                class="nav-link"
+                :class="{ active: activeLoanTab === 'active' }"
+                type="button"
+                @click="switchLoanTab('active')"
+                :disabled="loadingLoans || insightsLoading"
+              >
+                <i class="bi bi-activity me-1"></i>
+                Active Loans
+                <span
+                  class="badge ms-1"
+                  :class="
+                    activeLoanTab === 'active'
+                      ? 'text-bg-light text-primary'
+                      : 'text-bg-secondary'
+                  "
+                >
+                  {{ insights?.counts?.active || 0 }}
+                </span>
+              </button>
+            </li>
 
+            <li class="nav-item">
+              <button
+                class="nav-link"
+                :class="{ active: activeLoanTab === 'completed' }"
+                type="button"
+                @click="switchLoanTab('completed')"
+                :disabled="loadingLoans || insightsLoading"
+              >
+                <i class="bi bi-check2-circle me-1"></i>
+                Completed Loans
+                <span
+                  class="badge ms-1"
+                  :class="
+                    activeLoanTab === 'completed'
+                      ? 'text-bg-light text-primary'
+                      : 'text-bg-secondary'
+                  "
+                >
+                  {{ insights?.counts?.completed || 0 }}
+                </span>
+              </button>
+            </li>
+          </ul>
+
+          <div class="small text-muted">
+            Current view:
+            <strong class="text-capitalize">{{ activeLoanTab }}</strong>
+          </div>
+        </div>
+      </div>
+    </div>
     <!-- Loans table -->
-    <div class="card shadow-sm border-0">
+    <div class="card shadow-sm border-0 loans-table-card">
       <div
-        class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2"
+        class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-2"
       >
         <div>
-          <strong>Loans</strong>
+          <div class="fw-semibold">Loans</div>
           <div class="text-muted small">
-            Repay, top up, view, and monitor imported vs newly disbursed loans
+            Showing <strong>{{ meta.from || 0 }}</strong
+            >–<strong>{{ meta.to || 0 }}</strong> of
+            <strong>{{ meta.total || 0 }}</strong>
           </div>
         </div>
 
-        <div class="text-muted small">
-          Page <strong>{{ meta.current_page || 1 }}</strong> /
-          <strong>{{ meta.last_page || 1 }}</strong>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <span class="badge text-bg-light border">
+            Page {{ meta.current_page || 1 }} / {{ meta.last_page || 1 }}
+          </span>
+
+          <button
+            class="btn btn-outline-secondary btn-sm compact-btn"
+            @click="goPage(meta.current_page - 1)"
+            :disabled="!meta.prev_page_url || loadingLoans"
+          >
+            <i class="bi bi-chevron-left"></i>
+          </button>
+
+          <button
+            class="btn btn-outline-secondary btn-sm compact-btn"
+            @click="goPage(meta.current_page + 1)"
+            :disabled="!meta.next_page_url || loadingLoans"
+          >
+            <i class="bi bi-chevron-right"></i>
+          </button>
         </div>
       </div>
 
       <div class="card-body p-0">
-        <div class="table-responsive table-wrap">
-          <table class="table table-hover align-middle mb-0">
-            <thead class="table-light sticky-top">
+        <div class="table-responsive loans-table-wrap">
+          <table class="table table-hover align-middle mb-0 loans-table">
+            <thead>
               <tr>
-                <th style="width: 8%">ID</th>
-                <th style="width: 28%">Member</th>
-                <th class="text-end" style="width: 12%">Principal</th>
-                <th class="text-end" style="width: 14%">Outstanding</th>
-                <th style="width: 14%">Due</th>
-                <th style="width: 10%">Status</th>
-                <th class="text-end" style="width: 14%">Actions</th>
+                <th>Loan</th>
+                <th>Member</th>
+                <th class="text-end">Principal</th>
+                <th class="text-end">Outstanding</th>
+                <th>Schedule</th>
+                <th>Status</th>
+                <th class="text-end">Action</th>
               </tr>
             </thead>
 
             <tbody>
               <tr v-for="l in visibleLoans" :key="l.id">
-                <td class="fw-semibold">#{{ l.id }}</td>
-
+                <!-- Loan -->
                 <td>
-                  <div
-                    class="fw-semibold d-flex flex-wrap gap-2 align-items-center"
-                  >
-                    <span>{{ l.user?.name || "—" }}</span>
-                    <span v-if="l.is_migrated" class="badge text-bg-warning"
-                      >Migrated</span
+                  <div class="fw-bold">#{{ l.id }}</div>
+                  <div class="d-flex flex-wrap gap-1 mt-1">
+                    <span
+                      class="badge rounded-pill text-bg-light border text-capitalize"
                     >
+                      {{ l.repayment_mode || "once" }}
+                    </span>
+
+                    <span
+                      v-if="l.is_migrated"
+                      class="badge rounded-pill text-bg-warning"
+                    >
+                      Migrated
+                    </span>
+
+                    <span
+                      v-if="l.is_top_up || l.base_loan_id"
+                      class="badge rounded-pill text-bg-info"
+                    >
+                      Top-up
+                    </span>
+                  </div>
+                </td>
+
+                <!-- Member -->
+                <td class="member-cell">
+                  <div class="fw-semibold text-truncate member-name">
+                    {{ l.user?.name || "—" }}
+                  </div>
+                  <div class="text-muted small text-truncate">
+                    {{ l.user?.phone || l.user?.email || "No contact" }}
+                  </div>
+                </td>
+
+                <!-- Principal -->
+                <td class="text-end">
+                  <div class="fw-semibold">{{ fmt(l.principal) }}</div>
+                  <div class="text-muted mini-text">RWF</div>
+                </td>
+
+                <!-- Outstanding -->
+                <td class="text-end">
+                  <div
+                    class="fw-bold"
+                    :class="
+                      outstandingOf(l) > 0 ? 'text-danger' : 'text-success'
+                    "
+                  >
+                    {{ fmt(outstandingOf(l)) }}
+                  </div>
+                  <div class="text-muted mini-text">
+                    of {{ fmt(l.total_payable) }}
+                  </div>
+                </td>
+
+                <!-- Schedule -->
+                <td>
+                  <div class="fw-semibold">
+                    {{ niceDate(l.due_date) || "—" }}
                   </div>
 
-                  <div class="small text-muted">
-                    {{ l.user?.phone || l.user?.email || "" }}
-                  </div>
+                  <div class="d-flex flex-wrap gap-1 mt-1">
+                    <span
+                      class="badge rounded-pill"
+                      :class="
+                        isOverdue(l) ? 'text-bg-danger' : 'text-bg-light border'
+                      "
+                    >
+                      {{ isOverdue(l) ? "Overdue" : "On track" }}
+                    </span>
 
-                  <div class="small text-muted" v-if="l.repayment_mode">
-                    Mode:
-                    <span class="fw-semibold">{{ l.repayment_mode }}</span>
                     <span
                       v-if="
                         l.repayment_mode === 'installment' &&
                         Number(l.monthly_installment || 0) > 0
                       "
+                      class="badge rounded-pill text-bg-light border"
                     >
-                      • Installment:
-                      <span class="fw-semibold">{{
-                        fmt(l.monthly_installment)
-                      }}</span>
+                      {{ fmt(l.monthly_installment) }}/mo
                     </span>
                   </div>
                 </td>
 
-                <td class="text-end fw-semibold">{{ fmt(l.principal) }}</td>
-
-                <td class="text-end">
-                  <div class="fw-semibold">{{ fmt(outstandingOf(l)) }}</div>
-                  <div class="small text-muted">
-                    Total payable: {{ fmt(l.total_payable) }}
-                  </div>
-                </td>
-
+                <!-- Status -->
                 <td>
-                  <div class="fw-semibold">
-                    {{ niceDate(l.due_date) || "—" }}
-                  </div>
-                  <div
-                    class="small"
-                    :class="isOverdue(l) ? 'text-danger' : 'text-muted'"
+                  <span
+                    class="badge rounded-pill status-pill"
+                    :class="statusBadge(l.status)"
                   >
-                    <span v-if="isOverdue(l)">Overdue</span>
-                    <span v-else>On track</span>
-                  </div>
-                </td>
-
-                <td>
-                  <span class="badge pill" :class="statusBadge(l.status)">
                     {{ l.status }}
                   </span>
                 </td>
 
-                <td class="text-end">
-                  <div
-                    class="d-inline-flex gap-2 flex-wrap justify-content-end"
-                  >
+                <!-- Actions -->
+                <td class="text-end action-cell">
+                  <div class="action-menu-wrap">
                     <button
-                      class="btn btn-outline-dark btn-sm"
-                      @click="openLoanDetails(l)"
+                      class="btn btn-light btn-sm border compact-action-btn"
+                      type="button"
+                      @click.stop="toggleActionMenu(l.id)"
+                      title="Actions"
                     >
-                      <i class="bi bi-eye me-1"></i>View
+                      <i class="bi bi-three-dots-vertical"></i>
                     </button>
 
-                    <button
-                      class="btn btn-outline-primary btn-sm"
-                      @click="openRepay(l)"
-                      :disabled="l.status !== 'active'"
+                    <div
+                      v-if="actionMenuLoanId === l.id"
+                      class="loan-action-menu shadow-sm"
+                      @click.stop
                     >
-                      <i class="bi bi-box-arrow-in-down-left me-1"></i>Repay
-                    </button>
+                      <button
+                        class="loan-action-item"
+                        @click="handleAction('view', l)"
+                      >
+                        <i class="bi bi-eye me-2"></i>View details
+                      </button>
 
-                    <button
-                      class="btn btn-outline-success btn-sm"
-                      @click="openTopUp(l)"
-                      :disabled="
-                        l.status !== 'active' ||
-                        (l.repayment_mode || 'once') !== 'installment'
-                      "
-                    >
-                      <i class="bi bi-plus-square me-1"></i>Top up
-                    </button>
+                      <button
+                        class="loan-action-item"
+                        @click="handleAction('repay', l)"
+                        :disabled="l.status !== 'active'"
+                      >
+                        <i class="bi bi-box-arrow-in-down-left me-2"></i>Record
+                        repayment
+                      </button>
+
+                      <button
+                        class="loan-action-item"
+                        @click="handleAction('topup', l)"
+                        :disabled="
+                          l.status !== 'active' ||
+                          (l.repayment_mode || 'once') !== 'installment'
+                        "
+                      >
+                        <i class="bi bi-plus-square me-2"></i>Top up
+                      </button>
+
+                      <div class="loan-action-divider"></div>
+
+                      <button
+                        class="loan-action-item text-danger"
+                        @click="handleAction('correct', l)"
+                        :disabled="l.status !== 'active'"
+                      >
+                        <i class="bi bi-tools me-2"></i>Correct loan
+                      </button>
+                    </div>
                   </div>
                 </td>
               </tr>
 
               <tr v-if="loadingLoans">
                 <td colspan="7" class="text-center text-muted py-4">
-                  <span class="spinner-border spinner-border-sm me-2"></span
-                  >Loading loans…
+                  <span class="spinner-border spinner-border-sm me-2"></span>
+                  Loading loans…
                 </td>
               </tr>
 
               <tr v-if="!loadingLoans && visibleLoans.length === 0">
                 <td colspan="7" class="text-center text-muted py-4">
-                  No loans found
+                  <div class="fw-semibold">No loans found</div>
+                  <div class="small">
+                    Try changing the filters or refreshing the page.
+                  </div>
                 </td>
               </tr>
             </tbody>
@@ -419,7 +542,7 @@
       </div>
 
       <div
-        class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-2"
+        class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-2"
       >
         <div class="small text-muted">
           Imported loans should reflect real existing balances, not new cash
@@ -428,18 +551,20 @@
 
         <div class="d-flex gap-2 align-items-center">
           <button
-            class="btn btn-outline-secondary btn-sm"
+            class="btn btn-outline-secondary btn-sm compact-btn"
             @click="goPage(meta.current_page - 1)"
             :disabled="!meta.prev_page_url || loadingLoans"
           >
             <i class="bi bi-chevron-left"></i>
           </button>
+
           <span class="small text-muted">
             Page <strong>{{ meta.current_page || 1 }}</strong> /
             <strong>{{ meta.last_page || 1 }}</strong>
           </span>
+
           <button
-            class="btn btn-outline-secondary btn-sm"
+            class="btn btn-outline-secondary btn-sm compact-btn"
             @click="goPage(meta.current_page + 1)"
             :disabled="!meta.next_page_url || loadingLoans"
           >
@@ -566,399 +691,6 @@
         </div>
       </div>
     </div>
-
-    <!-- Disburse Drawer -->
-    <div
-      class="offcanvas offcanvas-end"
-      tabindex="-1"
-      id="disburseDrawer"
-      aria-labelledby="disburseDrawerLabel"
-    >
-      <div class="offcanvas-header">
-        <div>
-          <h5 class="offcanvas-title" id="disburseDrawerLabel">
-            Disburse Loan
-          </h5>
-          <div class="text-muted small">Step {{ disburseStep }} of 2</div>
-        </div>
-        <button
-          type="button"
-          class="btn-close"
-          data-bs-dismiss="offcanvas"
-        ></button>
-      </div>
-
-      <div class="offcanvas-body">
-        <div class="d-flex align-items-center gap-2 mb-3">
-          <span
-            class="badge pill"
-            :class="
-              disburseStep === 1 ? 'text-bg-primary' : 'text-bg-light border'
-            "
-            >1</span
-          >
-          <div class="small fw-semibold">Details</div>
-          <div class="flex-grow-1 border-top"></div>
-          <span
-            class="badge pill"
-            :class="
-              disburseStep === 2 ? 'text-bg-primary' : 'text-bg-light border'
-            "
-            >2</span
-          >
-          <div class="small fw-semibold">Review</div>
-        </div>
-
-        <div v-if="drawerError" class="alert alert-danger py-2">
-          {{ drawerError }}
-        </div>
-
-        <div v-show="disburseStep === 1">
-          <div class="mb-3">
-            <label class="form-label small text-muted mb-1"
-              >Member (from filter)</label
-            >
-            <div class="border rounded-3 p-2 bg-light">
-              <div class="fw-semibold">
-                {{ selectedMember?.name || "Select a member in filters" }}
-              </div>
-              <div class="small text-muted">
-                {{ selectedMember?.phone || selectedMember?.email || "" }}
-              </div>
-            </div>
-          </div>
-
-          <div class="row g-2">
-            <div class="col-6">
-              <label class="form-label small text-muted mb-1"
-                >Principal (RWF)</label
-              >
-              <input
-                v-model.number="disburseForm.principal"
-                type="number"
-                min="0"
-                class="form-control form-control-sm"
-              />
-            </div>
-
-            <div class="col-6">
-              <label class="form-label small text-muted mb-1">Due date</label>
-              <input
-                v-model="disburseForm.due_date"
-                type="date"
-                class="form-control form-control-sm"
-                :disabled="disburseForm.repayment_mode === 'installment'"
-              />
-            </div>
-          </div>
-
-          <div class="row g-2 mt-2">
-            <div class="col-6">
-              <label class="form-label small text-muted mb-1"
-                >Interest rate (%)</label
-              >
-              <input
-                :value="disburseForm.interest_rate"
-                type="number"
-                class="form-control form-control-sm"
-                readonly
-              />
-              <div class="form-text">
-                Auto: 1 year = 5%, 2 years = 6%, 3 years = 9%.
-              </div>
-            </div>
-
-            <div class="col-6">
-              <label class="form-label small text-muted mb-1"
-                >Interest basis</label
-              >
-              <input
-                value="Once-off upfront"
-                type="text"
-                class="form-control form-control-sm"
-                readonly
-              />
-              <div class="form-text">
-                Interest is charged once only, not yearly.
-              </div>
-            </div>
-          </div>
-
-          <div class="mt-2">
-            <label class="form-label small text-muted mb-1"
-              >Rate notes (optional)</label
-            >
-            <textarea
-              v-model="disburseForm.rate_notes"
-              class="form-control form-control-sm"
-              rows="2"
-              placeholder="Why this rate? (optional)"
-            />
-          </div>
-
-          <div class="row g-2 mt-2">
-            <div class="col-6">
-              <label class="form-label small text-muted mb-1"
-                >Repayment mode</label
-              >
-              <select
-                v-model="disburseForm.repayment_mode"
-                class="form-select form-select-sm"
-              >
-                <option value="once">Once</option>
-                <option value="installment">Installments</option>
-              </select>
-            </div>
-
-            <div class="col-6">
-              <label class="form-label small text-muted mb-1"
-                >Duration months</label
-              >
-              <input
-                v-model.number="disburseForm.duration_months"
-                type="number"
-                min="1"
-                max="36"
-                class="form-control form-control-sm"
-              />
-              <div class="form-text">Maximum 36 months.</div>
-            </div>
-          </div>
-
-          <div class="mt-3 d-flex gap-2">
-            <button
-              class="btn btn-outline-primary btn-sm"
-              @click="checkEligibility"
-              :disabled="eligibilityLoading || !canCheckEligibility"
-            >
-              <span
-                v-if="eligibilityLoading"
-                class="spinner-border spinner-border-sm me-2"
-              ></span>
-              <i v-else class="bi bi-shield-check me-1"></i>Check eligibility
-            </button>
-
-            <button
-              class="btn btn-outline-secondary btn-sm"
-              @click="resetDisburseDraft"
-              :disabled="eligibilityLoading"
-            >
-              <i class="bi bi-arrow-counterclockwise me-1"></i>Reset
-            </button>
-          </div>
-        </div>
-
-        <div v-show="disburseStep === 2">
-          <div v-if="!disbursePreview" class="text-muted small">
-            No eligibility result yet. Go back and click “Check eligibility”.
-          </div>
-
-          <div v-else class="border rounded-3 p-2 bg-light small">
-            <div class="d-flex justify-content-between align-items-center">
-              <div class="fw-semibold">Eligibility Result</div>
-              <span
-                class="badge"
-                :class="
-                  disbursePreview.allowed ? 'text-bg-success' : 'text-bg-danger'
-                "
-              >
-                {{ disbursePreview.allowed ? "Eligible" : "Not eligible" }}
-              </span>
-            </div>
-
-            <div
-              class="mt-1"
-              :class="disbursePreview.allowed ? 'text-muted' : 'text-danger'"
-            >
-              <span v-if="disbursePreview.allowed"
-                >Member can receive this loan.</span
-              >
-              <span v-else>{{
-                disbursePreview.reason || "Not eligible."
-              }}</span>
-            </div>
-
-            <div class="row g-2 mt-2">
-              <div class="col-6">
-                <div class="text-muted">Savings base</div>
-                <div class="fw-semibold">
-                  {{
-                    fmt(disbursePreview.data?.eligibility?.savings_base || 0)
-                  }}
-                  RWF
-                </div>
-              </div>
-
-              <div class="col-6">
-                <div class="text-muted">Max allowed</div>
-                <div class="fw-semibold">
-                  {{ fmt(disbursePreview.data?.eligibility?.max_allowed || 0) }}
-                  RWF
-                </div>
-              </div>
-
-              <div class="col-6">
-                <div class="text-muted">Requested principal</div>
-                <div class="fw-semibold">
-                  {{
-                    fmt(
-                      disbursePreview.data?.eligibility?.requested_principal ||
-                        0,
-                    )
-                  }}
-                  RWF
-                </div>
-              </div>
-
-              <div class="col-6">
-                <div class="text-muted">Shortfall</div>
-                <div
-                  class="fw-semibold"
-                  :class="requiresGuarantor ? 'text-danger' : ''"
-                >
-                  {{ fmt(disbursePreview.data?.eligibility?.shortfall || 0) }}
-                  RWF
-                </div>
-              </div>
-            </div>
-
-            <div class="border rounded-3 p-2 bg-white mt-3">
-              <div class="fw-semibold">Pricing Summary</div>
-
-              <div class="row g-2 mt-1">
-                <div class="col-6">
-                  <div class="text-muted">Calculated interest</div>
-                  <div class="fw-semibold">
-                    {{ fmt(disbursePreview.data?.pricing?.interest || 0) }} RWF
-                  </div>
-                </div>
-
-                <div class="col-6">
-                  <div class="text-muted">Total payable</div>
-                  <div class="fw-semibold">
-                    {{ fmt(disbursePreview.data?.pricing?.total_payable || 0) }}
-                    RWF
-                  </div>
-                </div>
-
-                <div class="col-6">
-                  <div class="text-muted">Net disbursed</div>
-                  <div class="fw-semibold">
-                    {{ fmt(disbursePreview.data?.pricing?.net_disbursed ?? 0) }}
-                    RWF
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="mt-3" v-if="requiresGuarantor">
-              <div class="fw-semibold">Guarantors</div>
-              <div class="text-muted">
-                Shortfall must be covered by guarantor pledge(s).
-              </div>
-
-              <div class="mt-2 d-flex flex-column gap-2">
-                <div
-                  class="row g-2 align-items-end"
-                  v-for="(g, idx) in guarantors"
-                  :key="idx"
-                >
-                  <div class="col-7">
-                    <label class="form-label small text-muted mb-1"
-                      >Guarantor</label
-                    >
-                    <select
-                      v-model="g.user_id"
-                      class="form-select form-select-sm"
-                    >
-                      <option value="">Select guarantor…</option>
-                      <option
-                        v-for="m in guarantorOptions"
-                        :key="m.id"
-                        :value="m.id"
-                      >
-                        {{ m.name }} — {{ m.phone || m.email || "#" + m.id }}
-                      </option>
-                    </select>
-                  </div>
-
-                  <div class="col-4">
-                    <label class="form-label small text-muted mb-1"
-                      >Pledge amount</label
-                    >
-                    <input
-                      v-model.number="g.amount"
-                      type="number"
-                      min="0"
-                      class="form-control form-control-sm"
-                    />
-                  </div>
-
-                  <div class="col-1 text-end">
-                    <button
-                      class="btn btn-outline-danger btn-sm"
-                      @click="removeGuarantor(idx)"
-                      :disabled="guarantors.length <= 1"
-                    >
-                      <i class="bi bi-trash"></i>
-                    </button>
-                  </div>
-                </div>
-
-                <div class="d-flex justify-content-between align-items-center">
-                  <button
-                    class="btn btn-outline-secondary btn-sm"
-                    @click="addGuarantor"
-                  >
-                    <i class="bi bi-plus-lg me-1"></i>Add
-                  </button>
-
-                  <div class="small">
-                    Pledged:
-                    <strong>{{ fmt(guarantorPledgedTotal) }}</strong> RWF •
-                    Need:
-                    <strong>{{
-                      fmt(disbursePreview.data?.eligibility?.shortfall || 0)
-                    }}</strong>
-                    RWF
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="mt-3 d-flex flex-wrap gap-2">
-            <button
-              class="btn btn-outline-secondary btn-sm"
-              @click="disburseStep = 1"
-              :disabled="disbursing"
-            >
-              <i class="bi bi-chevron-left me-1"></i>Back
-            </button>
-
-            <button
-              v-if="disbursePreview?.allowed"
-              class="btn btn-primary btn-sm ms-auto"
-              @click="submitDisburse"
-              :disabled="disbursing || !canSubmitDisburse"
-            >
-              <span
-                v-if="disbursing"
-                class="spinner-border spinner-border-sm me-2"
-              ></span>
-              <i v-else class="bi bi-check2-circle me-1"></i>Disburse loan
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div class="offcanvas-footer border-top p-3 bg-white">
-        <div class="small text-muted">
-          Use this only for new loans that are being issued now.
-        </div>
-      </div>
-    </div>
-
     <!-- Simplified Migrate Drawer -->
     <div
       class="offcanvas offcanvas-end"
@@ -971,9 +703,6 @@
           <h5 class="offcanvas-title" id="migrateDrawerLabel">
             Migrate Existing Loan
           </h5>
-          <div class="text-muted small">
-            Import a loan that already existed before this system started
-          </div>
         </div>
         <button
           type="button"
@@ -983,18 +712,6 @@
       </div>
 
       <div class="offcanvas-body">
-        <div class="alert alert-light border small">
-          <div class="fw-semibold mb-1">Migration guide</div>
-          <div>
-            Use this for a loan that was already live before go-live. Do not use
-            it for a new loan being issued today.
-          </div>
-          <div class="mt-1">
-            Interest is charged once-off upfront based on duration, so
-            outstanding interest will usually be <strong>0</strong>.
-          </div>
-        </div>
-
         <div v-if="migrationError" class="alert alert-danger py-2">
           {{ migrationError }}
         </div>
@@ -1128,7 +845,7 @@
                 readonly
               />
               <div class="form-text">
-                Auto: 1 year = 5%, 2 years = 6%, 3 years = 9%.
+                {{ rateHelpText }}
               </div>
             </div>
           </div>
@@ -1482,280 +1199,399 @@
       </div>
     </div>
 
-    <!-- Repay Modal -->
-    <div class="modal fade" id="repayModal" tabindex="-1" aria-hidden="true">
-      <div class="modal-dialog modal-dialog-centered modal-lg">
+    <!-- Loan Correction Modal -->
+    <div
+      class="modal fade"
+      id="loanCorrectionModal"
+      tabindex="-1"
+      aria-hidden="true"
+    >
+      <div class="modal-dialog modal-dialog-centered modal-xl">
         <div class="modal-content modal-rounded">
           <div class="modal-header">
             <div>
-              <h5 class="modal-title">Record Repayment</h5>
-              <div class="text-muted small" v-if="repayLoan">
-                Loan #{{ repayLoan.id }} — {{ repayLoan.user?.name || "—" }}
+              <h5 class="modal-title">Correct Loan</h5>
+              <div class="text-muted small" v-if="correctionLoan">
+                Loan #{{ correctionLoan.id }} —
+                {{ correctionLoan.user?.name || "—" }}
               </div>
             </div>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" />
+            <button
+              type="button"
+              class="btn-close"
+              data-bs-dismiss="modal"
+              :disabled="correctionSaving"
+            ></button>
           </div>
 
-          <div class="modal-body" v-if="repayLoan">
-            <div v-if="repayError" class="alert alert-danger py-2">
-              <i class="bi bi-exclamation-triangle me-1"></i>{{ repayError }}
+          <div class="modal-body">
+            <div v-if="correctionError" class="alert alert-danger py-2">
+              <i class="bi bi-exclamation-triangle me-1"></i
+              >{{ correctionError }}
             </div>
 
-            <div v-if="repaySuccess" class="alert alert-success py-2">
-              <i class="bi bi-check-circle me-1"></i>{{ repaySuccess }}
+            <div v-if="correctionSuccess" class="alert alert-success py-2">
+              <i class="bi bi-check-circle me-1"></i>{{ correctionSuccess }}
             </div>
 
-            <div v-if="repayLoadingPreview" class="text-muted small py-3">
-              <span class="spinner-border spinner-border-sm me-2"></span>
-              Loading repayment preview…
-            </div>
-
-            <template v-else>
-              <!-- Summary -->
-              <div class="row g-2 mb-3">
-                <div class="col-md-4">
-                  <div class="border rounded-3 p-3 h-100 bg-light">
-                    <div class="text-muted small">Principal</div>
-                    <div class="fw-bold fs-5">
-                      {{ fmt(repayPrincipal) }} RWF
-                    </div>
+            <div
+              v-if="correctionLoan"
+              class="border rounded-3 p-3 bg-light mb-3"
+            >
+              <div
+                class="d-flex flex-wrap justify-content-between gap-2 align-items-start mb-2"
+              >
+                <div>
+                  <div class="fw-semibold">Current wrong loan</div>
+                  <div class="text-muted small">
+                    Status:
+                    <strong class="text-capitalize">{{
+                      correctionLoan.status
+                    }}</strong>
+                    <span
+                      v-if="correctionLoan.is_migrated"
+                      class="badge text-bg-warning ms-2"
+                      >Migrated</span
+                    >
                   </div>
                 </div>
-
-                <div class="col-md-4">
-                  <div class="border rounded-3 p-3 h-100 bg-light">
-                    <div class="text-muted small">Total payable</div>
-                    <div class="fw-bold fs-5">
-                      {{ fmt(repayTotalPayable) }} RWF
-                    </div>
-                  </div>
-                </div>
-
-                <div class="col-md-4">
-                  <div class="border rounded-3 p-3 h-100 bg-light">
-                    <div class="text-muted small">Outstanding balance</div>
-                    <div class="fw-bold fs-5 text-danger">
-                      {{ fmt(repayOutstandingTotal) }} RWF
-                    </div>
+                <div class="text-end small">
+                  <div class="text-muted">Outstanding</div>
+                  <div class="fw-bold text-danger">
+                    {{ fmt(outstandingOf(correctionLoan)) }} RWF
                   </div>
                 </div>
               </div>
 
-              <!-- Paid date -->
-              <div class="row g-2 mb-3">
-                <div class="col-md-6">
-                  <label class="form-label small text-muted mb-1"
-                    >Paid date</label
-                  >
-                  <input
-                    v-model="repayForm.paid_date"
-                    type="date"
-                    class="form-control form-control-sm"
-                    :max="toYmd(new Date())"
-                  />
+              <div class="row g-2 small">
+                <div class="col-md-3">
+                  <div class="text-muted">Principal</div>
+                  <div class="fw-semibold">
+                    {{ fmt(correctionLoan.principal) }} RWF
+                  </div>
+                </div>
+                <div class="col-md-3">
+                  <div class="text-muted">Interest</div>
+                  <div class="fw-semibold">
+                    {{ fmt(loanInterest(correctionLoan)) }} RWF
+                  </div>
+                </div>
+                <div class="col-md-3">
+                  <div class="text-muted">Total payable</div>
+                  <div class="fw-semibold">
+                    {{ fmt(correctionLoan.total_payable) }} RWF
+                  </div>
+                </div>
+                <div class="col-md-3">
+                  <div class="text-muted">Mode</div>
+                  <div class="fw-semibold text-capitalize">
+                    {{ correctionLoan.repayment_mode || "once" }}
+                  </div>
                 </div>
               </div>
+            </div>
 
-              <!-- Installment repayment options -->
-              <div v-if="isInstallmentRepayLoan">
-                <label class="form-label small text-muted mb-1">
-                  Choose repayment option
-                </label>
-
-                <div
-                  v-if="repayOptions.length"
-                  class="d-flex flex-column gap-2"
-                >
-                  <label
-                    v-for="option in repayOptions"
-                    :key="option.key"
-                    class="border rounded-3 p-3 repay-option"
-                    :class="{
-                      selected:
-                        String(repayForm.selected_option) ===
-                        String(option.key),
-                    }"
-                  >
-                    <div class="d-flex gap-2 align-items-start">
-                      <input
-                        class="form-check-input mt-1"
-                        type="radio"
-                        :value="option.key"
-                        v-model="repayForm.selected_option"
-                        @change="applyRepayOption(option)"
-                      />
-
-                      <div class="flex-grow-1">
-                        <div
-                          class="d-flex flex-wrap justify-content-between gap-2"
-                        >
-                          <div class="fw-semibold">{{ option.label }}</div>
-                          <div class="fw-bold">
-                            {{ fmt(option.amount) }} RWF
-                          </div>
-                        </div>
-
-                        <div
-                          class="small text-muted mt-1"
-                          v-if="option.description"
-                        >
-                          {{ option.description }}
-                        </div>
-                      </div>
-                    </div>
-                  </label>
-                </div>
-
-                <div v-else class="alert alert-warning py-2 small">
-                  No valid installment repayment option was found. Please
-                  refresh or check the loan installment schedule.
-                </div>
-
-                <div class="mt-3">
-                  <label class="form-label small text-muted mb-1">
-                    Amount to be recorded
-                  </label>
-                  <input
-                    :value="fmtInput(repayForm.amount)"
-                    type="number"
-                    class="form-control form-control-sm"
-                    readonly
-                  />
-                </div>
-              </div>
-
-              <!-- Once loan repayment -->
-              <div v-else>
+            <div class="row g-3">
+              <div class="col-md-4">
                 <label class="form-label small text-muted mb-1"
-                  >Repayment action</label
+                  >Correct principal</label
                 >
+                <input
+                  v-model.number="correctionForm.principal"
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  class="form-control form-control-sm"
+                />
+              </div>
 
-                <div class="d-flex flex-column gap-2">
-                  <label
-                    class="border rounded-3 p-3 repay-option"
-                    :class="{ selected: repayForm.repay_action === 'full' }"
-                  >
-                    <div class="d-flex gap-2 align-items-start">
-                      <input
-                        class="form-check-input mt-1"
-                        type="radio"
-                        value="full"
-                        v-model="repayForm.repay_action"
-                        @change="setFullRepaymentAmount"
-                      />
-                      <div class="flex-grow-1">
-                        <div class="d-flex justify-content-between gap-2">
-                          <div class="fw-semibold">Fully repay loan</div>
-                          <div class="fw-bold">
-                            {{ fmt(repayOutstandingTotal) }} RWF
-                          </div>
-                        </div>
-                        <div class="small text-muted mt-1">
-                          Close the remaining outstanding balance.
-                        </div>
-                      </div>
-                    </div>
-                  </label>
-
-                  <label
-                    class="border rounded-3 p-3 repay-option"
-                    :class="{ selected: repayForm.repay_action === 'custom' }"
-                  >
-                    <div class="d-flex gap-2 align-items-start">
-                      <input
-                        class="form-check-input mt-1"
-                        type="radio"
-                        value="custom"
-                        v-model="repayForm.repay_action"
-                        @change="repayForm.amount = ''"
-                      />
-                      <div class="flex-grow-1">
-                        <div class="fw-semibold">Repay a specific amount</div>
-                        <div class="small text-muted mt-1">
-                          Amount must not exceed the outstanding balance.
-                        </div>
-                      </div>
-                    </div>
-                  </label>
+              <div class="col-md-4">
+                <label class="form-label small text-muted mb-1"
+                  >Duration months</label
+                >
+                <input
+                  v-model.number="correctionForm.duration_months"
+                  type="number"
+                  min="1"
+                  max="36"
+                  class="form-control form-control-sm"
+                />
+                <div class="form-text">
+                  Auto rate from group rules: {{ rateHelpText }}
                 </div>
+              </div>
 
-                <div class="mt-3" v-if="repayForm.repay_action === 'custom'">
-                  <label class="form-label small text-muted mb-1"
-                    >Amount (RWF)</label
-                  >
-                  <input
-                    v-model.number="repayForm.amount"
-                    type="number"
-                    min="0"
-                    :max="repayOutstandingTotal"
-                    step="1"
-                    class="form-control form-control-sm"
-                  />
-                </div>
+              <div class="col-md-4">
+                <label class="form-label small text-muted mb-1"
+                  >Interest rate (%)</label
+                >
+                <input
+                  v-model.number="correctionForm.interest_rate"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  class="form-control form-control-sm"
+                />
+              </div>
+
+              <div class="col-md-4">
+                <label class="form-label small text-muted mb-1"
+                  >Interest basis</label
+                >
+                <select
+                  v-model="correctionForm.interest_basis"
+                  class="form-select form-select-sm"
+                >
+                  <option value="flat_upfront">Once-off upfront</option>
+                  <option value="per_year">Per year</option>
+                  <option value="per_month">Per month</option>
+                  <option value="per_term">Per term</option>
+                </select>
               </div>
 
               <div
-                v-if="repayValidationMessage"
-                class="alert alert-warning py-2 mt-3 small"
+                class="col-md-4"
+                v-if="correctionForm.interest_basis === 'per_term'"
               >
-                <i class="bi bi-exclamation-triangle me-1"></i>
-                {{ repayValidationMessage }}
+                <label class="form-label small text-muted mb-1"
+                  >Interest term months</label
+                >
+                <input
+                  v-model.number="correctionForm.interest_term_months"
+                  type="number"
+                  min="1"
+                  class="form-control form-control-sm"
+                />
               </div>
 
-              <div v-if="repayResult" class="mt-3 small">
-                <div class="border rounded-3 p-2 bg-light">
-                  <div class="fw-semibold">Result</div>
-                  <div class="text-muted">{{ repayResult.message }}</div>
+              <div class="col-md-4">
+                <label class="form-label small text-muted mb-1"
+                  >Repayment mode</label
+                >
+                <select
+                  v-model="correctionForm.repayment_mode"
+                  class="form-select form-select-sm"
+                >
+                  <option value="once">Once</option>
+                  <option value="installment">Installment</option>
+                </select>
+              </div>
 
-                  <div class="mt-2" v-if="repayResult.repayment">
-                    <div>
-                      Repayment recorded:
-                      <strong>{{ fmt(repayResult.repayment.amount) }}</strong>
-                      RWF
-                    </div>
-                    <div class="text-muted">
-                      Interest:
-                      <strong>{{
-                        fmt(repayResult.repayment.interest_component)
-                      }}</strong>
-                      • Principal:
-                      <strong>{{
-                        fmt(repayResult.repayment.principal_component)
-                      }}</strong>
-                    </div>
+              <div class="col-md-4">
+                <label class="form-label small text-muted mb-1"
+                  >Issued date</label
+                >
+                <input
+                  v-model="correctionForm.issued_date"
+                  type="date"
+                  class="form-control form-control-sm"
+                />
+              </div>
+
+              <div class="col-md-4">
+                <label class="form-label small text-muted mb-1">Due date</label>
+                <input
+                  v-model="correctionForm.due_date"
+                  type="date"
+                  class="form-control form-control-sm"
+                />
+              </div>
+
+              <div
+                class="col-md-4"
+                v-if="correctionForm.repayment_mode === 'installment'"
+              >
+                <label class="form-label small text-muted mb-1"
+                  >Paid installments count</label
+                >
+                <input
+                  v-model.number="correctionForm.paid_installments_count"
+                  type="number"
+                  min="0"
+                  class="form-control form-control-sm"
+                />
+                <div class="form-text">
+                  Use 0 for new wrong loans. For imported loans, enter already
+                  paid count if applicable.
+                </div>
+              </div>
+
+              <div class="col-md-12" v-if="correctionLoan?.is_migrated">
+                <label class="form-label small text-muted mb-1"
+                  >Migration reference</label
+                >
+                <input
+                  v-model="correctionForm.migration_reference"
+                  type="text"
+                  class="form-control form-control-sm"
+                />
+              </div>
+
+              <div class="col-md-12">
+                <label class="form-label small text-muted mb-1"
+                  >Correction reason</label
+                >
+                <textarea
+                  v-model="correctionForm.reason"
+                  rows="3"
+                  class="form-control form-control-sm"
+                  placeholder="Example: Wrong principal was entered during loan creation."
+                ></textarea>
+              </div>
+
+              <div class="col-md-12" v-if="correctionLoan?.is_migrated">
+                <label class="form-label small text-muted mb-1"
+                  >Additional migration notes</label
+                >
+                <textarea
+                  v-model="correctionForm.migration_notes"
+                  rows="2"
+                  class="form-control form-control-sm"
+                ></textarea>
+              </div>
+            </div>
+
+            <div
+              v-if="correctionPreview"
+              class="border rounded-3 bg-light p-3 mt-3 small"
+            >
+              <div
+                class="d-flex justify-content-between flex-wrap gap-2 align-items-center mb-2"
+              >
+                <div class="fw-semibold">Correction Preview</div>
+                <span class="badge text-bg-light border"
+                  >Cash impact:
+                  {{ correctionPreview.cash_impact ? "Yes" : "No" }}</span
+                >
+              </div>
+
+              <div class="row g-2">
+                <div class="col-md-3">
+                  <div class="text-muted">Old outstanding</div>
+                  <div class="fw-bold text-danger">
+                    {{ fmt(correctionPreview.old?.outstanding || 0) }} RWF
+                  </div>
+                </div>
+                <div class="col-md-3">
+                  <div class="text-muted">New principal</div>
+                  <div class="fw-bold">
+                    {{ fmt(correctionPreview.new?.principal || 0) }} RWF
+                  </div>
+                </div>
+                <div class="col-md-3">
+                  <div class="text-muted">New interest</div>
+                  <div class="fw-bold">
+                    {{ fmt(correctionPreview.new?.interest_amount || 0) }} RWF
+                  </div>
+                </div>
+                <div class="col-md-3">
+                  <div class="text-muted">New total payable</div>
+                  <div class="fw-bold text-primary">
+                    {{ fmt(correctionPreview.new?.total_payable || 0) }} RWF
+                  </div>
+                </div>
+                <div class="col-md-3">
+                  <div class="text-muted">Difference</div>
+                  <div
+                    class="fw-bold"
+                    :class="
+                      Number(correctionPreview.difference || 0) >= 0
+                        ? 'text-danger'
+                        : 'text-success'
+                    "
+                  >
+                    {{ fmt(correctionPreview.difference || 0) }} RWF
+                  </div>
+                </div>
+                <div class="col-md-3">
+                  <div class="text-muted">Repayment mode</div>
+                  <div class="fw-semibold text-capitalize">
+                    {{ correctionPreview.new?.repayment_mode || "once" }}
+                  </div>
+                </div>
+                <div
+                  class="col-md-3"
+                  v-if="correctionPreview.new?.monthly_installment"
+                >
+                  <div class="text-muted">Monthly installment</div>
+                  <div class="fw-semibold">
+                    {{ fmt(correctionPreview.new.monthly_installment) }} RWF
+                  </div>
+                </div>
+                <div
+                  class="col-md-3"
+                  v-if="correctionPreview.new?.remaining_installments_count"
+                >
+                  <div class="text-muted">Remaining installments</div>
+                  <div class="fw-semibold">
+                    {{ correctionPreview.new.remaining_installments_count }}
+                  </div>
+                </div>
+                <div class="col-md-3">
+                  <div class="text-muted">Net disbursed</div>
+                  <div class="fw-bold text-success">
+                    {{ fmt(correctionPreview.new?.net_disbursed || 0) }} RWF
                   </div>
                 </div>
               </div>
-            </template>
+
+              <div class="alert alert-info mt-3 mb-0 py-2">
+                {{
+                  correctionPreview.message ||
+                  "This correction will not create a real repayment."
+                }}
+              </div>
+            </div>
           </div>
 
           <div class="modal-footer">
             <button
               class="btn btn-outline-secondary btn-sm"
               data-bs-dismiss="modal"
-              :disabled="repaying"
+              :disabled="correctionSaving"
             >
-              Close
+              Cancel
             </button>
 
             <button
-              class="btn btn-primary btn-sm"
-              @click="submitRepay"
-              :disabled="repaying || !repayLoan || !canSubmitRepay"
+              class="btn btn-outline-primary btn-sm"
+              @click="previewCorrection"
+              :disabled="
+                correctionLoading || correctionSaving || !canPreviewCorrection
+              "
             >
               <span
-                v-if="repaying"
+                v-if="correctionLoading"
                 class="spinner-border spinner-border-sm me-2"
               ></span>
-              <i v-else class="bi bi-check2-circle me-1"></i>
-              Save Repayment
+              <i v-else class="bi bi-eye me-1"></i>Preview
+            </button>
+
+            <button
+              class="btn btn-danger btn-sm"
+              @click="submitCorrection"
+              :disabled="correctionSaving || !correctionPreview"
+            >
+              <span
+                v-if="correctionSaving"
+                class="spinner-border spinner-border-sm me-2"
+              ></span>
+              <i v-else class="bi bi-check2-circle me-1"></i>Confirm Correction
             </button>
           </div>
         </div>
       </div>
     </div>
 
+    <LoanDisburseDrawer
+      ref="disburseDrawer"
+      :selected-member="selectedMember"
+      :members="members"
+      @created="onDisbursementCreated"
+    />
+
     <TopUpModal ref="topUpModal" @created="onTopUpModalCreated" />
+    <LoanRepayModal ref="repayModal" @saved="onRepaymentSaved" />
   </div>
 </template>
 
@@ -1765,11 +1601,13 @@ import { memberService } from "@/services/memberService";
 import { loanService } from "@/services/loanService";
 import { formatService } from "@/services/formatService";
 import { uiService } from "@/services/uiService";
+import { getGroupRules } from "@/services/groupRules";
 import TopUpModal from "@/components/loans/TopUpModal.vue";
-
+import LoanRepayModal from "@/components/loans/LoanRepayModal.vue";
+import LoanDisburseDrawer from "@/components/loans/LoanDisburseDrawer.vue";
 export default {
   name: "AdminLoans",
-  components: { TopUpModal },
+  components: { TopUpModal, LoanRepayModal, LoanDisburseDrawer },
 
   data() {
     const today = new Date();
@@ -1778,6 +1616,18 @@ export default {
       me: getUser(),
       error: "",
       pageSuccess: "",
+
+      loadingGroupRules: false,
+      groupRules: {
+        loan_interest_rate_1_year: 5,
+        loan_interest_rate_2_years: 6,
+        loan_interest_rate_3_years: 9,
+        loan_interest_default_rate: 9,
+        loan_allow_manual_interest_rate: false,
+        loan_interest_policy: "duration_based",
+      },
+
+      actionMenuLoanId: null,
 
       members: [],
       loadingMembers: false,
@@ -1802,24 +1652,14 @@ export default {
         rates: {},
       },
 
-      filters: { user_id: "", status: "", q: "", per_page: 15, page: 1 },
+      activeLoanTab: "active",
 
-      // Disburse
-      disburseStep: 1,
-      drawerError: "",
-      eligibilityLoading: false,
-      disbursePreview: null,
-      disbursing: false,
-      guarantors: [{ user_id: "", amount: "" }],
-      disburseForm: {
-        principal: "",
-        due_date: formatService.ymd(today),
-        interest_rate: 5,
-        interest_basis: "flat_upfront",
-        interest_term_months: null,
-        rate_notes: "",
-        repayment_mode: "once",
-        duration_months: 12,
+      filters: {
+        user_id: "",
+        status: "active",
+        q: "",
+        per_page: 25,
+        page: 1,
       },
 
       // Migration
@@ -1848,21 +1688,27 @@ export default {
         migration_reference: "",
         migration_notes: "",
       },
-
-      // Repay
-      repayLoan: null,
-      repaying: false,
-      repayError: "",
-      repaySuccess: "",
-      repayResult: null,
-      repayForm: {
-        amount: "",
-        paid_date: formatService.ymd(today),
-        repay_action: "full",
-        selected_option: "",
+      // Loan Correction
+      correctionLoan: null,
+      correctionLoading: false,
+      correctionSaving: false,
+      correctionError: "",
+      correctionSuccess: "",
+      correctionPreview: null,
+      correctionForm: {
+        principal: "",
+        interest_rate: 5,
+        interest_basis: "flat_upfront",
+        interest_term_months: null,
+        repayment_mode: "once",
+        issued_date: formatService.ymd(today),
+        due_date: formatService.ymd(today),
+        duration_months: 12,
+        paid_installments_count: 0,
+        migration_reference: "",
+        migration_notes: "",
+        reason: "",
       },
-      repayPreview: null,
-      repayLoadingPreview: false,
 
       // Details
       detailLoan: null,
@@ -1872,143 +1718,16 @@ export default {
   computed: {
     loadingAny() {
       return (
+        this.loadingGroupRules ||
         this.loadingMembers ||
         this.loadingLoans ||
         this.insightsLoading ||
-        this.disbursing ||
-        this.repaying ||
-        this.eligibilityLoading ||
         this.migrationPreviewLoading ||
-        this.migrating
+        this.migrating ||
+        this.correctionLoading ||
+        this.correctionSaving
       );
     },
-    isInstallmentRepayLoan() {
-      const mode =
-        this.repayPreview?.loan?.repayment_mode ||
-        this.repayLoan?.repayment_mode ||
-        "once";
-
-      return mode === "installment";
-    },
-
-    repayPrincipal() {
-      return Number(
-        this.repayPreview?.loan?.principal ?? this.repayLoan?.principal ?? 0,
-      );
-    },
-
-    repayTotalPayable() {
-      return Number(
-        this.repayPreview?.loan?.total_payable ??
-          this.repayLoan?.total_payable ??
-          0,
-      );
-    },
-
-    repayOutstandingTotal() {
-      return Number(
-        this.repayPreview?.outstanding?.total ??
-          this.repayPreview?.loan?.outstanding_balance ??
-          this.repayLoan?.outstanding?.total ??
-          this.repayLoan?.outstanding_balance ??
-          0,
-      );
-    },
-
-    repayOptions() {
-      if (!this.isInstallmentRepayLoan) return [];
-
-      /**
-       * Preferred backend shape:
-       * repayPreview.repayment_options = [
-       *   { key, label, amount, description }
-       * ]
-       */
-      const fromBackend =
-        this.repayPreview?.repayment_options ||
-        this.repayPreview?.allowed_repayment_options ||
-        [];
-
-      if (Array.isArray(fromBackend) && fromBackend.length) {
-        return fromBackend
-          .map((o, index) => ({
-            key: o.key || o.value || `option-${index}`,
-            label: o.label || `Pay ${index + 1} installment(s)`,
-            amount: Number(o.amount || 0),
-            description: o.description || "",
-          }))
-          .filter((o) => o.amount > 0);
-      }
-
-      /**
-       * Fallback using list endpoint data.
-       * This gives at least:
-       * - next installment
-       * - full settlement
-       *
-       * For multiple installment options, backend preview should return
-       * repayment_options because the UI needs the full remaining schedule.
-       */
-      const options = [];
-      const next = this.repayLoan?.installments_meta?.next || null;
-      const nextAmount = Number(next?.remaining || next?.amount_due || 0);
-      const outstanding = Number(this.repayOutstandingTotal || 0);
-
-      if (nextAmount > 0 && nextAmount < outstanding) {
-        options.push({
-          key: "next",
-          label: `Pay next installment #${next.installment_no || ""}`,
-          amount: nextAmount,
-          description: next?.due_date
-            ? `Due date: ${this.niceDate(next.due_date)}`
-            : "",
-        });
-      }
-
-      if (outstanding > 0) {
-        options.push({
-          key: "full",
-          label: "Fully repay loan",
-          amount: outstanding,
-          description: "Close all remaining installments.",
-        });
-      }
-
-      return options;
-    },
-
-    repayValidationMessage() {
-      const amount = Number(this.repayForm.amount || 0);
-      const outstanding = Number(this.repayOutstandingTotal || 0);
-
-      if (!this.repayLoan) return "";
-      if (!this.repayForm.paid_date) return "Repayment date is required.";
-      if (amount <= 0) return "Choose or enter a repayment amount.";
-
-      if (amount > outstanding) {
-        return `Amount exceeds outstanding balance of ${this.fmt(
-          outstanding,
-        )} RWF. Extra amount is not allowed.`;
-      }
-
-      if (this.isInstallmentRepayLoan) {
-        const valid = this.repayOptions.some(
-          (o) => Math.abs(Number(o.amount) - amount) <= 0.0001,
-        );
-
-        if (!valid) {
-          return "Invalid installment amount. Choose one of the allowed installment repayment options.";
-        }
-      }
-
-      return "";
-    },
-
-    canSubmitRepay() {
-      if (this.repaying || !this.repayLoan?.id) return false;
-      return !this.repayValidationMessage;
-    },
-
     selectedMember() {
       const id = Number(this.filters.user_id || 0);
       if (!id) return null;
@@ -2019,57 +1738,9 @@ export default {
       return this.filteredByQ(this.loans);
     },
 
-    guarantorOptions() {
-      const borrowerId = Number(this.filters.user_id || 0);
-      return this.members.filter((m) => Number(m.id) !== borrowerId);
+    rateHelpText() {
+      return `1 year = ${this.rateForDuration(12)}%, 2 years = ${this.rateForDuration(24)}%, 3 years = ${this.rateForDuration(36)}%, above 3 years = ${this.rateForDuration(48)}%.`;
     },
-
-    guarantorPledgedTotal() {
-      return this.guarantors.reduce(
-        (sum, g) => sum + Number(g?.amount || 0),
-        0,
-      );
-    },
-
-    requiresGuarantor() {
-      const shortfall = Number(
-        this.disbursePreview?.data?.eligibility?.shortfall ?? 0,
-      );
-      return shortfall > 0;
-    },
-
-    canCheckEligibility() {
-      const userId = Number(this.filters.user_id || 0);
-      const principal = Number(this.disburseForm.principal || 0);
-      const duration = Number(this.disburseForm.duration_months || 0);
-
-      if (!userId || principal <= 0) return false;
-      if (!duration || duration <= 0 || duration > 36) return false;
-      if (
-        (this.disburseForm.repayment_mode || "once") === "once" &&
-        !this.disburseForm.due_date
-      )
-        return false;
-      if (Number(this.disburseForm.interest_rate || 0) <= 0) return false;
-
-      return true;
-    },
-
-    canSubmitDisburse() {
-      if (this.disbursing) return false;
-      if (!this.disbursePreview?.allowed) return false;
-      if (!this.canCheckEligibility) return false;
-
-      if (this.requiresGuarantor) {
-        const need = Number(
-          this.disbursePreview?.data?.eligibility?.shortfall || 0,
-        );
-        if (this.guarantorPledgedTotal < need) return false;
-      }
-
-      return true;
-    },
-
     autoOriginalInterest() {
       const principal = Number(this.migrationForm.original_principal || 0);
       const rate = Number(this.migrationForm.interest_rate || 0);
@@ -2108,7 +1779,6 @@ export default {
       if (this.migrationForm.interest_deducted_upfront) {
         return 0;
       }
-
       const explicit = Number(
         this.migrationForm.opening_outstanding_total || 0,
       );
@@ -2137,7 +1807,6 @@ export default {
           Math.round(this.remainingInstallmentsCount * monthly * 100) / 100
         );
       }
-
       const manual = Number(this.migrationForm.opening_outstanding_total || 0);
       if (manual > 0) return Math.round(manual * 100) / 100;
 
@@ -2207,6 +1876,13 @@ export default {
 
       return true;
     },
+    previewEligibility() {
+      return this.previewData?.eligibility || {};
+    },
+
+    previewTotals() {
+      return this.previewData?.totals || {};
+    },
 
     canSubmitMigration() {
       return (
@@ -2216,23 +1892,27 @@ export default {
         !this.migrating
       );
     },
+
+    canPreviewCorrection() {
+      if (!this.correctionLoan?.id) return false;
+      if (Number(this.correctionForm.principal || 0) <= 0) return false;
+
+      const duration = Number(this.correctionForm.duration_months || 0);
+      if (duration <= 0 || duration > 36) return false;
+      if (!this.correctionForm.repayment_mode) return false;
+      if (!this.correctionForm.issued_date) return false;
+      if (!this.correctionForm.due_date) return false;
+
+      if (this.correctionForm.repayment_mode === "installment") {
+        const paid = Number(this.correctionForm.paid_installments_count || 0);
+        if (paid < 0 || paid >= duration) return false;
+      }
+
+      return true;
+    },
   },
 
   watch: {
-    "disburseForm.duration_months"() {
-      this.syncDisburseRateFromDuration();
-      this.disbursePreview = null;
-    },
-
-    "disburseForm.principal"() {
-      this.disbursePreview = null;
-    },
-
-    "disburseForm.repayment_mode"() {
-      this.syncDisburseRateFromDuration();
-      this.disbursePreview = null;
-    },
-
     "migrationForm.duration_months"() {
       this.syncMigrationRateFromDuration();
       this.migrationPreview = null;
@@ -2253,74 +1933,272 @@ export default {
     "migrationForm.opening_outstanding_total"() {
       this.migrationPreview = null;
     },
+
+    "correctionForm.duration_months"() {
+      this.syncCorrectionRateFromDuration();
+      this.correctionPreview = null;
+    },
+
+    "correctionForm.principal"() {
+      this.correctionPreview = null;
+    },
+
+    "correctionForm.interest_rate"() {
+      this.correctionPreview = null;
+    },
+
+    "correctionForm.interest_basis"() {
+      this.correctionPreview = null;
+    },
+
+    "correctionForm.repayment_mode"() {
+      this.correctionPreview = null;
+    },
+
+    "correctionForm.paid_installments_count"() {
+      this.correctionPreview = null;
+    },
   },
 
   methods: {
     showModal(id) {
       uiService.showModal(id);
     },
-    applyRepayOption(option) {
-  this.repayForm.amount = Number(option?.amount || 0);
-},
+    async onRepaymentSaved(result) {
+      this.pageSuccess = result?.message || "Repayment recorded successfully.";
+      await this.refreshAll(this.meta.current_page || 1);
+    },
 
-setFullRepaymentAmount() {
-  this.repayForm.amount = Number(this.repayOutstandingTotal || 0);
-},
+    syncCorrectionRateFromDuration() {
+      const duration = Number(this.correctionForm.duration_months || 0);
+      if (duration > 36) {
+        this.correctionForm.interest_rate = "";
+        this.correctionError = "Maximum loan duration is 36 months.";
+        return;
+      }
 
-resetRepayForm() {
-  this.repayError = "";
-  this.repaySuccess = "";
-  this.repayResult = null;
-  this.repayPreview = null;
+      this.correctionError = "";
+      this.correctionForm.interest_rate = this.rateForDuration(duration);
+      if (!this.correctionForm.interest_basis) {
+        this.correctionForm.interest_basis = "flat_upfront";
+      }
+    },
 
-  this.repayForm = {
-    amount: "",
-    paid_date: this.toYmd(new Date()),
-    repay_action: "full",
-    selected_option: "",
-  };
-},
+    resetCorrectionForm() {
+      this.correctionError = "";
+      this.correctionSuccess = "";
+      this.correctionPreview = null;
+      this.correctionLoading = false;
+      this.correctionSaving = false;
 
-selectDefaultRepayOption() {
-  if (this.isInstallmentRepayLoan) {
-    const first = this.repayOptions[0] || null;
+      this.correctionForm = {
+        principal: "",
+        interest_rate: this.rateForDuration(12),
+        interest_basis: "flat_upfront",
+        interest_term_months: null,
+        repayment_mode: "once",
+        issued_date: this.toYmd(new Date()),
+        due_date: this.toYmd(new Date()),
+        duration_months: 12,
+        paid_installments_count: 0,
+        migration_reference: "",
+        migration_notes: "",
+        reason: "",
+      };
+    },
+    async onDisbursementCreated(result) {
+      this.pageSuccess = result?.message || "Loan disbursed successfully.";
+      await this.refreshAll(1);
+    },
+    switchLoanTab(tab) {
+      if (!["active", "completed"].includes(tab)) return;
 
-    if (first) {
-      this.repayForm.selected_option = first.key;
-      this.repayForm.amount = Number(first.amount || 0);
-    }
+      this.activeLoanTab = tab;
+      this.filters.status = tab;
+      this.filters.page = 1;
 
-    return;
-  }
+      this.applyFilters();
+    },
 
-  this.repayForm.repay_action = "full";
-  this.repayForm.amount = Number(this.repayOutstandingTotal || 0);
-},
+    openCorrection(loan) {
+      this.correctionLoan = loan;
+      this.resetCorrectionForm();
+
+      const duration = Number(loan?.duration_months || 12);
+
+      this.correctionForm = {
+        principal: Number(loan?.principal || 0) || "",
+        interest_rate:
+          Number(loan?.interest_rate ?? this.rateForDuration(duration)) ||
+          this.rateForDuration(duration),
+        interest_basis: loan?.interest_basis || "flat_upfront",
+        interest_term_months: loan?.interest_term_months || null,
+        repayment_mode: loan?.repayment_mode || "once",
+        issued_date: loan?.issued_date || this.toYmd(new Date()),
+        due_date: loan?.due_date || this.toYmd(new Date()),
+        duration_months: duration,
+        paid_installments_count: 0,
+        migration_reference: loan?.is_migrated
+          ? `Correction of migrated Loan #${loan.id}`
+          : "",
+        migration_notes: "",
+        reason: "Wrong loan figures were entered and need correction.",
+      };
+
+      this.showModal("loanCorrectionModal");
+    },
+
+    cleanedCorrectionPayload() {
+      return {
+        principal: Number(this.correctionForm.principal || 0),
+        interest_rate: Number(this.correctionForm.interest_rate || 0),
+        interest_basis: this.correctionForm.interest_basis || "flat_upfront",
+        interest_term_months:
+          this.correctionForm.interest_basis === "per_term"
+            ? Number(this.correctionForm.interest_term_months || 1)
+            : null,
+        repayment_mode: this.correctionForm.repayment_mode || "once",
+        issued_date: this.correctionForm.issued_date || null,
+        due_date: this.correctionForm.due_date || null,
+        duration_months: Number(this.correctionForm.duration_months || 1),
+        paid_installments_count: Number(
+          this.correctionForm.paid_installments_count || 0,
+        ),
+        migration_reference:
+          (this.correctionForm.migration_reference || "").trim() || null,
+        migration_notes:
+          (this.correctionForm.migration_notes || "").trim() || null,
+        reason: (this.correctionForm.reason || "").trim(),
+      };
+    },
+    toggleActionMenu(loanId) {
+      this.actionMenuLoanId = this.actionMenuLoanId === loanId ? null : loanId;
+    },
+
+    closeActionMenu() {
+      this.actionMenuLoanId = null;
+    },
+
+    handleAction(action, loan) {
+      this.closeActionMenu();
+
+      if (action === "view") {
+        this.openLoanDetails(loan);
+        return;
+      }
+
+      if (action === "repay") {
+        this.openRepay(loan);
+        return;
+      }
+
+      if (action === "topup") {
+        this.openTopUp(loan);
+        return;
+      }
+
+      if (action === "correct") {
+        this.openCorrection(loan);
+      }
+    },
+
+    async previewCorrection() {
+      this.correctionError = "";
+      this.correctionSuccess = "";
+      this.correctionPreview = null;
+
+      if (!this.canPreviewCorrection) {
+        this.correctionError = "Please complete the correction fields first.";
+        return;
+      }
+
+      this.correctionLoading = true;
+      try {
+        this.correctionPreview = await loanService.correctionPreview(
+          this.correctionLoan.id,
+          this.cleanedCorrectionPayload(),
+        );
+      } catch (e) {
+        this.correctionError =
+          e?.response?.data?.message ||
+          Object.values(e?.response?.data?.errors || {})?.flat()?.[0] ||
+          "Failed to preview loan correction.";
+      } finally {
+        this.correctionLoading = false;
+      }
+    },
+
+    async submitCorrection() {
+      this.correctionError = "";
+      this.correctionSuccess = "";
+
+      if (!this.correctionLoan?.id) return;
+      if (!this.correctionPreview) {
+        this.correctionError = "Please preview the correction before saving.";
+        return;
+      }
+      if (
+        !this.correctionForm.reason ||
+        this.correctionForm.reason.trim().length < 5
+      ) {
+        this.correctionError = "Correction reason is required.";
+        return;
+      }
+
+      this.correctionSaving = true;
+      try {
+        const result = await loanService.correctLoan(
+          this.correctionLoan.id,
+          this.cleanedCorrectionPayload(),
+        );
+
+        this.correctionSuccess =
+          result?.message || "Loan corrected successfully.";
+        this.pageSuccess = this.correctionSuccess;
+
+        await this.refreshAll(this.meta.current_page || 1);
+
+        setTimeout(() => {
+          uiService.hideModal("loanCorrectionModal");
+        }, 600);
+      } catch (e) {
+        this.correctionError =
+          e?.response?.data?.message ||
+          Object.values(e?.response?.data?.errors || {})?.flat()?.[0] ||
+          "Failed to correct loan.";
+      } finally {
+        this.correctionSaving = false;
+      }
+    },
 
     rateForDuration(months) {
       const duration = Number(months || 0);
 
       if (duration <= 0) return "";
-      if (duration <= 12) return 5;
-      if (duration <= 24) return 6;
-      if (duration <= 36) return 9;
 
-      return "";
-    },
+      const rules = this.groupRules || {};
 
-    syncDisburseRateFromDuration() {
-      const duration = Number(this.disburseForm.duration_months || 0);
+      const rateValue = (value, fallback) => {
+        const n = Number(value);
+        return Number.isFinite(n) ? n : fallback;
+      };
 
-      if (duration > 36) {
-        this.disburseForm.interest_rate = "";
-        this.drawerError = "Maximum loan duration is 36 months.";
-        return;
+      if (duration <= 12) {
+        return rateValue(
+          rules.loan_interest_rate_1_year ?? rules.loan_interest_rate,
+          5,
+        );
       }
 
-      this.drawerError = "";
-      this.disburseForm.interest_rate = this.rateForDuration(duration);
-      this.disburseForm.interest_basis = "flat_upfront";
-      this.disburseForm.interest_term_months = null;
+      if (duration <= 24) {
+        return rateValue(rules.loan_interest_rate_2_years, 6);
+      }
+
+      if (duration <= 36) {
+        return rateValue(rules.loan_interest_rate_3_years, 9);
+      }
+
+      return rateValue(rules.loan_interest_default_rate, 9);
     },
 
     syncMigrationRateFromDuration() {
@@ -2407,6 +2285,44 @@ selectDefaultRepayOption() {
       });
     },
 
+    async loadGroupRules() {
+      this.loadingGroupRules = true;
+
+      try {
+        const res = await getGroupRules();
+        const data = res.data?.data || {};
+
+        this.groupRules = {
+          ...this.groupRules,
+          ...data,
+          loan_interest_rate_1_year: Number(
+            data.loan_interest_rate_1_year ?? this.groupRules.loan_interest_rate_1_year,
+          ),
+          loan_interest_rate_2_years: Number(
+            data.loan_interest_rate_2_years ?? this.groupRules.loan_interest_rate_2_years,
+          ),
+          loan_interest_rate_3_years: Number(
+            data.loan_interest_rate_3_years ?? this.groupRules.loan_interest_rate_3_years,
+          ),
+          loan_interest_default_rate: Number(
+            data.loan_interest_default_rate ?? this.groupRules.loan_interest_default_rate,
+          ),
+          loan_allow_manual_interest_rate: Boolean(
+            data.loan_allow_manual_interest_rate,
+          ),
+        };
+
+        this.syncMigrationRateFromDuration();
+        this.syncCorrectionRateFromDuration();
+      } catch (e) {
+        this.error =
+          e?.response?.data?.message ||
+          "Failed to load group loan rules. Default rates are being shown.";
+      } finally {
+        this.loadingGroupRules = false;
+      }
+    },
+
     async loadMembers() {
       this.loadingMembers = true;
       try {
@@ -2476,13 +2392,16 @@ selectDefaultRepayOption() {
       await this.refreshAll(1);
     },
 
-    async resetFilters() {
-      this.error = "";
-      this.pageSuccess = "";
-      this.filters = { user_id: "", status: "", q: "", per_page: 15, page: 1 };
-      this.resetDisburseDraft();
-      this.resetMigrationDraft();
-      await this.refreshAll(1);
+    resetFilters() {
+      this.filters = {
+        user_id: "",
+        status: this.activeLoanTab,
+        q: "",
+        per_page: 25,
+        page: 1,
+      };
+
+      this.refreshAll();
     },
 
     async goPage(p) {
@@ -2493,7 +2412,6 @@ selectDefaultRepayOption() {
     async onMemberFilterChanged() {
       this.error = "";
       this.pageSuccess = "";
-      this.resetDisburseDraft(true);
       this.resetMigrationDraft();
       this.filters.page = 1;
       await this.refreshAll(1);
@@ -2506,133 +2424,17 @@ selectDefaultRepayOption() {
 
     // Disburse
     openDisburseDrawer() {
-      this.drawerError = "";
-      if (!Number(this.filters.user_id || 0)) {
-        this.drawerError = "Please select a member in filters first.";
+      if (!this.selectedMember) {
+        this.error = "Please select a member in filters first.";
         return;
       }
 
-      this.disburseStep = 1;
-      this.disbursePreview = null;
-      this.eligibilityLoading = false;
-      this.guarantors = [{ user_id: "", amount: "" }];
-      uiService.showOffcanvas("disburseDrawer");
+      this.$refs.disburseDrawer?.open();
     },
-
-    closeDisburseDrawer() {
-      uiService.hideOffcanvas("disburseDrawer");
+    async onDisbursementCreated(result) {
+      this.pageSuccess = result?.message || "Loan disbursed successfully.";
+      await this.refreshAll(1);
     },
-
-    resetDisburseDraft(keepPrincipal = false) {
-      this.drawerError = "";
-      this.disburseStep = 1;
-      this.disbursePreview = null;
-      this.eligibilityLoading = false;
-      this.guarantors = [{ user_id: "", amount: "" }];
-
-      if (!keepPrincipal) this.disburseForm.principal = "";
-      this.disburseForm.due_date = this.toYmd(new Date());
-      this.disburseForm.interest_rate = 5;
-      this.disburseForm.interest_basis = "flat_upfront";
-      this.disburseForm.interest_term_months = null;
-      this.disburseForm.rate_notes = "";
-      this.disburseForm.repayment_mode = "once";
-      this.disburseForm.duration_months = 12;
-    },
-
-    addGuarantor() {
-      this.guarantors.push({ user_id: "", amount: "" });
-    },
-
-    removeGuarantor(idx) {
-      if (this.guarantors.length <= 1) return;
-      this.guarantors.splice(idx, 1);
-    },
-
-    async checkEligibility() {
-      this.drawerError = "";
-      this.disbursePreview = null;
-
-      if (!this.canCheckEligibility) {
-        this.drawerError = "Please fill the required fields first.";
-        return;
-      }
-
-      const repaymentMode = this.disburseForm.repayment_mode || "once";
-      this.eligibilityLoading = true;
-
-      try {
-        this.disbursePreview = await loanService.disbursePreview({
-          user_id: Number(this.filters.user_id || 0),
-          principal: Number(this.disburseForm.principal || 0),
-          interest_rate: Number(this.disburseForm.interest_rate || 0),
-          interest_basis: "flat_upfront",
-          interest_term_months: null,
-          repayment_mode: repaymentMode,
-          duration_months: Number(this.disburseForm.duration_months || 1),
-          due_date:
-            repaymentMode === "once" ? this.disburseForm.due_date : null,
-        });
-
-        this.disburseStep = 2;
-      } catch (e) {
-        this.disbursePreview = {
-          allowed: false,
-          reason:
-            e?.response?.data?.message || "Failed to load disburse preview.",
-          data: {},
-        };
-        this.disburseStep = 2;
-      } finally {
-        this.eligibilityLoading = false;
-      }
-    },
-
-    async submitDisburse() {
-      this.drawerError = "";
-      if (!this.canSubmitDisburse) {
-        this.drawerError =
-          "Please fix the details (or member is not eligible).";
-        return;
-      }
-
-      const repaymentMode = this.disburseForm.repayment_mode || "once";
-      this.disbursing = true;
-
-      try {
-        const result = await loanService.disburse({
-          user_id: Number(this.filters.user_id || 0),
-          principal: Number(this.disburseForm.principal),
-          due_date:
-            repaymentMode === "once" ? this.disburseForm.due_date : null,
-          repayment_mode: repaymentMode,
-          duration_months: Number(this.disburseForm.duration_months || 1),
-          interest_rate: Number(this.disburseForm.interest_rate || 0),
-          interest_basis: "flat_upfront",
-          interest_term_months: null,
-          rate_notes: (this.disburseForm.rate_notes || "").trim() || null,
-          guarantors: this.requiresGuarantor
-            ? this.guarantors
-                .filter((g) => Number(g.user_id) && Number(g.amount) > 0)
-                .map((g) => ({
-                  user_id: Number(g.user_id),
-                  amount: Number(g.amount),
-                }))
-            : [],
-        });
-
-        this.pageSuccess = result?.message || "Loan disbursed successfully.";
-        this.closeDisburseDrawer();
-        this.resetDisburseDraft();
-        await this.refreshAll(this.meta.current_page || 1);
-      } catch (e) {
-        this.drawerError =
-          e?.response?.data?.message || "Failed to disburse loan.";
-      } finally {
-        this.disbursing = false;
-      }
-    },
-
     // Migration
     openMigrateDrawer() {
       this.migrationError = "";
@@ -2662,7 +2464,7 @@ selectDefaultRepayOption() {
         duration_months: 12,
 
         original_principal: "",
-        interest_rate: 5,
+        interest_rate: this.rateForDuration(12),
         interest_basis: "flat_upfront",
         interest_term_months: null,
 
@@ -2789,91 +2591,18 @@ selectDefaultRepayOption() {
 
     // Repay
     async openRepay(loan) {
-  this.repayLoan = loan;
-  this.resetRepayForm();
-
-  this.repayLoadingPreview = true;
-
-  try {
-    this.repayPreview = await loanService.repayPreview(loan.id);
-    this.selectDefaultRepayOption();
-  } catch (e) {
-    this.repayPreview = null;
-    this.repayError =
-      e?.response?.data?.message || "Failed to load repayment preview.";
-
-    // Fallback from loan list data
-    this.selectDefaultRepayOption();
-  } finally {
-    this.repayLoadingPreview = false;
-  }
-
-  this.showModal("repayModal");
-},
-
-    async submitRepay() {
-  this.repayError = "";
-  this.repaySuccess = "";
-  this.repayResult = null;
-
-  if (!this.repayLoan?.id) return;
-
-  const amount = Number(this.repayForm.amount || 0);
-  const outstanding = Number(this.repayOutstandingTotal || 0);
-
-  if (this.repayValidationMessage) {
-    this.repayError = this.repayValidationMessage;
-    return;
-  }
-
-  if (amount > outstanding) {
-    this.repayError = "Extra repayment amount is not allowed. Record contribution separately.";
-    return;
-  }
-
-  if (this.isInstallmentRepayLoan) {
-    const valid = this.repayOptions.some(
-      (o) => Math.abs(Number(o.amount) - amount) <= 0.0001
-    );
-
-    if (!valid) {
-      this.repayError =
-        "Invalid installment repayment amount. Please choose one of the allowed options.";
-      return;
-    }
-  }
-
-  this.repaying = true;
-
-  try {
-    this.repayResult = await loanService.repay(this.repayLoan.id, {
-      amount,
-      paid_date: this.repayForm.paid_date,
-    });
-
-    this.repaySuccess = this.repayResult?.message || "Repayment recorded.";
-
-    await this.refreshAll(this.meta.current_page || 1);
-
-    // Refresh preview after successful repayment
-    try {
-      this.repayPreview = await loanService.repayPreview(this.repayLoan.id);
-      this.selectDefaultRepayOption();
-    } catch {
-      // If loan is completed, preview may no longer be available. Safe to ignore.
-    }
-  } catch (e) {
-    this.repayError =
-      e?.response?.data?.message || "Failed to record repayment.";
-  } finally {
-    this.repaying = false;
-  }
-},
+      this.$refs.repayModal?.open(loan);
+    },
+  },
+  async mounted() {
+    document.addEventListener("click", this.closeActionMenu);
+    await this.loadGroupRules();
+    await this.loadMembers();
+    await this.refreshAll();
   },
 
-  async mounted() {
-    await this.loadMembers();
-    await this.refreshAll(1);
+  beforeUnmount() {
+    document.removeEventListener("click", this.closeActionMenu);
   },
 };
 </script>
@@ -3039,5 +2768,169 @@ selectDefaultRepayOption() {
   border-color: rgba(13, 110, 253, 0.85) !important;
   background: #eef6ff;
   box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.08);
+}
+
+.repay-option.selected,
+.correction-option.selected {
+  border-color: rgba(13, 110, 253, 0.55) !important;
+  background: rgba(13, 110, 253, 0.06);
+}
+.loans-table-card {
+  border-radius: 1rem;
+  overflow: hidden;
+}
+
+.loans-table-wrap {
+  max-height: 68vh;
+  overflow: auto;
+}
+
+.loans-table {
+  font-size: 0.875rem;
+}
+
+.loans-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: 700;
+  border-bottom: 1px solid #e5e7eb;
+  padding: 0.6rem 0.75rem;
+  white-space: nowrap;
+}
+
+.loans-table tbody td {
+  padding: 0.55rem 0.75rem;
+  vertical-align: middle;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.loans-table tbody tr:hover {
+  background: #f8fafc;
+}
+
+.member-cell {
+  min-width: 210px;
+  max-width: 280px;
+}
+
+.member-name {
+  max-width: 250px;
+}
+
+.mini-text {
+  font-size: 0.72rem;
+  line-height: 1.1;
+}
+
+.status-pill {
+  min-width: 78px;
+  text-transform: capitalize;
+}
+
+.compact-btn,
+.compact-action-btn {
+  border-radius: 0.65rem;
+  min-width: 34px;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dropdown-menu {
+  border-radius: 0.8rem;
+  border: 1px solid #e5e7eb;
+}
+
+.dropdown-item {
+  font-size: 0.85rem;
+  padding: 0.5rem 0.85rem;
+}
+
+.dropdown-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.badge {
+  font-weight: 600;
+}
+.compact-tabs {
+  gap: 0.4rem;
+}
+
+.compact-tabs .nav-link {
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #475569;
+  background: #f8fafc;
+  border: 1px solid #e5e7eb;
+  padding: 0.45rem 0.8rem;
+}
+
+.compact-tabs .nav-link.active {
+  color: #fff;
+  background: #0d6efd;
+  border-color: #0d6efd;
+}
+
+.compact-tabs .nav-link:disabled {
+  opacity: 0.6;
+}
+.action-cell {
+  position: relative;
+  overflow: visible;
+}
+
+.action-menu-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.loan-action-menu {
+  position: absolute;
+  right: 0;
+  top: 110%;
+  z-index: 5000;
+  min-width: 210px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.85rem;
+  padding: 0.35rem;
+}
+
+.loan-action-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.65rem;
+  font-size: 0.85rem;
+  color: #334155;
+  display: flex;
+  align-items: center;
+}
+
+.loan-action-item:hover:not(:disabled) {
+  background: #f8fafc;
+}
+
+.loan-action-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.loan-action-divider {
+  height: 1px;
+  background: #e5e7eb;
+  margin: 0.35rem 0;
 }
 </style>

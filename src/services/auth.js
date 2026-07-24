@@ -16,16 +16,26 @@ export function getUser() {
 export function clearSession() {
   localStorage.removeItem("token");
   localStorage.removeItem("user");
+
+  localStorage.removeItem("active_group_id");
+  localStorage.removeItem("active_group_name");
+  localStorage.removeItem("active_group_role");
 }
 
 export async function me() {
   const res = await http.get("/auth/me");
   return res.data.user;
 }
+
 export function isAuthed() {
   return !!localStorage.getItem("token");
 }
+
 export function logout() {
   localStorage.removeItem("token");
   localStorage.removeItem("user");
+
+  localStorage.removeItem("active_group_id");
+  localStorage.removeItem("active_group_name");
+  localStorage.removeItem("active_group_role");
 }

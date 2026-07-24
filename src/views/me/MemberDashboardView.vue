@@ -10,25 +10,51 @@
 
         <div class="hero-filter-card">
           <div class="row g-2 align-items-end">
-            <div class="col-12 col-sm-5">
+            <div class="col-12 col-md-4">
+              <label class="form-label small text-muted mb-1">
+                Financial Year
+              </label>
+              <select
+                v-model="filters.financial_year_rule_id"
+                class="form-select"
+                :disabled="loading || financialYears.length === 0"
+                @change="onFinancialYearChanged"
+              >
+                <option
+                  v-for="fy in financialYears"
+                  :key="fy.id"
+                  :value="fy.id"
+                >
+                  {{ fy.year_key }} {{ fy.is_active ? "(active)" : "" }}
+                </option>
+              </select>
+            </div>
+
+            <div class="col-12 col-md-3">
               <label class="form-label small text-muted mb-1">From</label>
               <input
                 v-model="filters.from"
                 type="date"
                 class="form-control"
+                :min="financialYearStart"
+                :max="financialYearEnd"
+                :disabled="loading"
               />
             </div>
 
-            <div class="col-12 col-sm-5">
+            <div class="col-12 col-md-3">
               <label class="form-label small text-muted mb-1">To</label>
               <input
                 v-model="filters.to"
                 type="date"
                 class="form-control"
+                :min="financialYearStart"
+                :max="financialYearEnd"
+                :disabled="loading"
               />
             </div>
 
-            <div class="col-12 col-sm-2 d-grid">
+            <div class="col-12 col-md-2 d-grid">
               <button
                 class="btn btn-primary"
                 @click="loadDashboard"
@@ -56,6 +82,11 @@
           {{ member.phone || "No phone" }}
         </span>
 
+        <span v-if="selectedFinancialYear" class="meta-pill">
+          <i class="bi bi-calendar-check me-1"></i>
+          {{ selectedFinancialYear.year_key }}
+        </span>
+
         <span class="meta-pill">
           <i class="bi bi-calendar-range me-1"></i>
           {{ appliedFilters.from || "—" }} → {{ appliedFilters.to || "—" }}
@@ -81,7 +112,7 @@
               <div class="kpi-label">Opening Balance</div>
               <div class="kpi-value">{{ currency(openingBalance) }}</div>
               <div class="kpi-note">
-                Starting balance found from your recent transactions.
+                Starting position for the selected financial year.
               </div>
             </div>
             <div class="kpi-icon soft-amber">
@@ -95,10 +126,10 @@
         <div class="kpi-card kpi-card--blue h-100">
           <div class="d-flex justify-content-between align-items-start gap-3">
             <div>
-              <div class="kpi-label">Current Balance</div>
+              <div class="kpi-label">Closing Position</div>
               <div class="kpi-value">{{ currency(kpis.member_balance) }}</div>
               <div class="kpi-note">
-                Your current net ledger balance.
+                Opening position plus selected-period ledger movement.
               </div>
             </div>
             <div class="kpi-icon soft-blue">
@@ -115,7 +146,7 @@
               <div class="kpi-label">Outstanding Loan</div>
               <div class="kpi-value">{{ currency(loans.outstanding_total) }}</div>
               <div class="kpi-note">
-                Remaining unpaid loan amount.
+                Current outstanding amount across financial years.
               </div>
             </div>
             <div class="kpi-icon soft-indigo">
@@ -132,7 +163,7 @@
               <div class="kpi-label">Unpaid Penalties</div>
               <div class="kpi-value">{{ currency(penalties.unpaid_amount) }}</div>
               <div class="kpi-note">
-                {{ penalties.unpaid_count || 0 }} unpaid penalty item(s).
+                {{ penalties.unpaid_count || 0 }} current unpaid item(s), across years.
               </div>
             </div>
             <div class="kpi-icon soft-red">
@@ -170,6 +201,9 @@
         <div class="flow-card flow-card--out h-100">
           <div class="flow-label">Withdrawals Out</div>
           <div class="flow-value">{{ currency(withdrawalsTotal) }}</div>
+          <div class="flow-note">
+            Includes profit withdrawals
+          </div>
         </div>
       </div>
     </div>
@@ -197,6 +231,11 @@
             <div class="summary-item">
               <span>Outstanding Interest</span>
               <strong>{{ currency(loans.outstanding_interest) }}</strong>
+            </div>
+
+            <div class="summary-item">
+              <span>Scope</span>
+              <strong class="text-muted small">Current, cross-year</strong>
             </div>
 
             <div class="summary-item">
@@ -274,7 +313,7 @@
             </div>
 
             <div class="summary-item">
-              <span>Current Balance</span>
+              <span>Closing Position</span>
               <strong>{{ currency(kpis.member_balance) }}</strong>
             </div>
 
@@ -305,8 +344,14 @@
 
       <div class="col-md-6 col-xl-3">
         <div class="mini-stat h-100">
-          <div class="mini-stat-label">Interest Collected</div>
-          <div class="mini-stat-value">{{ currency(period.interest_collected) }}</div>
+          <div class="mini-stat-label">Total Interest Collected</div>
+          <div class="mini-stat-value">
+            {{ currency(period.total_interest_collected) }}
+          </div>
+          <div class="mini-stat-note">
+            Repayment {{ currency(period.interest_collected) }} · Upfront
+            {{ currency(period.upfront_interest_collected) }}
+          </div>
         </div>
       </div>
 
@@ -356,7 +401,7 @@
           <tbody>
             <tr v-for="t in recentTransactions" :key="t.id">
               <td class="text-muted">
-                {{ formatDateTime(t.created_at) }}
+                {{ formatDateTime(t.transaction_date || t.created_at) }}
               </td>
 
               <td>
@@ -399,14 +444,12 @@ export default {
   name: "MemberDashboardView",
 
   data() {
-    const today = new Date();
-    const to = today.toISOString().slice(0, 10);
-    const fromDate = new Date(today.getFullYear(), 0, 1);
-    const from = fromDate.toISOString().slice(0, 10);
-
     return {
       loading: false,
       error: "",
+
+      financialYears: [],
+      activeFinancialYearId: null,
 
       member: {
         id: null,
@@ -417,14 +460,19 @@ export default {
       },
 
       filters: {
-        from,
-        to,
+        financial_year_rule_id: "",
+        from: "",
+        to: "",
       },
 
       appliedFilters: {
-        from,
-        to,
+        financial_year_rule_id: "",
+        from: "",
+        to: "",
       },
+
+      financialYear: null,
+      openingBalanceValue: 0,
 
       kpis: {
         member_balance: 0,
@@ -436,8 +484,11 @@ export default {
         loan_repaid_total: 0,
         principal_recovered: 0,
         interest_collected: 0,
+        upfront_interest_collected: 0,
+        total_interest_collected: 0,
         penalty_cash_in: 0,
         profit_in: 0,
+        profit_withdrawals_out: 0,
         loan_disbursed_out: 0,
         opening_loan_migrated: 0,
         penalties_created_count: 0,
@@ -446,6 +497,7 @@ export default {
         penalties_paid_amount: 0,
         penalties_waived_count: 0,
         penalties_waived_amount: 0,
+        withdrawals_out: 0,
       },
 
       loans: {
@@ -466,20 +518,37 @@ export default {
   },
 
   computed: {
-    openingBalance() {
-      const openingTx = this.recentTransactions.find(
-        (t) => t.type === "opening_balance"
+    selectedFinancialYear() {
+      return (
+        this.financialYears.find(
+          (fy) =>
+            String(fy.id) ===
+            String(this.filters.financial_year_rule_id),
+        ) || this.financialYear || null
       );
+    },
 
-      return Number(openingTx?.credit || 0);
+    financialYearStart() {
+      return this.dateKey(
+        this.selectedFinancialYear?.start_date,
+      );
+    },
+
+    financialYearEnd() {
+      return this.dateKey(
+        this.selectedFinancialYear?.end_date,
+      );
+    },
+
+    openingBalance() {
+      return Number(this.openingBalanceValue || 0);
     },
 
     withdrawalsTotal() {
-      return this.recentTransactions
-        .filter((t) =>
-          ["member_withdrawal", "member_exit_withdrawal"].includes(t.type)
-        )
-        .reduce((sum, t) => sum + Number(t.debit || 0), 0);
+      return (
+        Number(this.period.withdrawals_out || 0) +
+        Number(this.period.profit_withdrawals_out || 0)
+      );
     },
   },
 
@@ -521,6 +590,8 @@ export default {
         loan_repayment_undo: "Loan Repayment Undo",
         profit: "Profit",
         profit_reversal: "Profit Reversal",
+        profit_withdrawal: "Profit Withdrawal",
+        profit_withdrawal_reversal: "Profit Withdrawal Reversal",
         profit_undo: "Profit Undo",
         penalty_paid: "Penalty Payment",
         penalty_paid_reversal: "Penalty Payment Reversal",
@@ -528,6 +599,7 @@ export default {
         loan_disbursement: "Loan Disbursement",
         opening_loan: "Migrated Opening Loan",
         opening_balance: "Opening Balance",
+        loan_interest_deducted: "Upfront Loan Interest",
         member_withdrawal: "Partial Withdrawal",
         member_exit_withdrawal: "Exit Withdrawal",
       };
@@ -551,8 +623,146 @@ export default {
       return reference;
     },
 
+    fyStorageKey() {
+      return "member_dashboard_financial_year";
+    },
+
+    dateKey(value) {
+      return value ? String(value).slice(0, 10) : "";
+    },
+
+    async loadFinancialYears() {
+      try {
+        const response = await http.get(
+          "/financial-year-rules",
+          {
+            params: { per_page: 200 },
+          },
+        );
+
+        const root =
+          response.data?.data ?? response.data ?? [];
+
+        const list = Array.isArray(root?.data)
+          ? root.data
+          : Array.isArray(root)
+            ? root
+            : [];
+
+        this.financialYears = [...list].sort(
+          (a, b) =>
+            Number(Boolean(b.is_active)) -
+              Number(Boolean(a.is_active)) ||
+            String(b.start_date || "").localeCompare(
+              String(a.start_date || ""),
+            ),
+        );
+
+        const active =
+          this.financialYears.find(
+            (fy) => Boolean(fy.is_active),
+          ) ||
+          this.financialYears[0] ||
+          null;
+
+        this.activeFinancialYearId =
+          active?.id || null;
+
+        const saved = localStorage.getItem(
+          this.fyStorageKey(),
+        );
+
+        const savedExists =
+          saved &&
+          this.financialYears.some(
+            (fy) => String(fy.id) === String(saved),
+          );
+
+        this.filters.financial_year_rule_id =
+          savedExists
+            ? Number(saved)
+            : this.activeFinancialYearId || "";
+
+        this.applySelectedFinancialYearRange();
+      } catch (error) {
+        this.financialYears = [];
+        this.activeFinancialYearId = null;
+
+        this.error =
+          error?.response?.data?.message ||
+          "Failed to load financial years.";
+      }
+    },
+
+    applySelectedFinancialYearRange() {
+      const fy = this.selectedFinancialYear;
+
+      if (!fy) {
+        this.filters.from = "";
+        this.filters.to = "";
+        return;
+      }
+
+      this.filters.from = this.dateKey(
+        fy.start_date,
+      );
+
+      this.filters.to = this.dateKey(
+        fy.end_date,
+      );
+    },
+
+    async onFinancialYearChanged() {
+      localStorage.setItem(
+        this.fyStorageKey(),
+        String(
+          this.filters.financial_year_rule_id || "",
+        ),
+      );
+
+      this.applySelectedFinancialYearRange();
+      await this.loadDashboard();
+    },
+
+    normalizeDateRange() {
+      const fy = this.selectedFinancialYear;
+
+      if (!fy) {
+        this.error = "Select a financial year.";
+        return false;
+      }
+
+      const start = this.financialYearStart;
+      const end = this.financialYearEnd;
+
+      if (
+        !this.filters.from ||
+        this.filters.from < start ||
+        this.filters.from > end
+      ) {
+        this.filters.from = start;
+      }
+
+      if (
+        !this.filters.to ||
+        this.filters.to < start ||
+        this.filters.to > end
+      ) {
+        this.filters.to = end;
+      }
+
+      if (this.filters.from > this.filters.to) {
+        this.filters.from = start;
+        this.filters.to = end;
+      }
+
+      return true;
+    },
+
     buildParams() {
       const p = {
+        financial_year_rule_id:
+          this.filters.financial_year_rule_id || undefined,
         from: this.filters.from || undefined,
         to: this.filters.to || undefined,
       };
@@ -573,6 +783,9 @@ export default {
         role: "",
       };
 
+      this.financialYear = null;
+      this.openingBalanceValue = 0;
+
       this.kpis = {
         member_balance: 0,
       };
@@ -583,8 +796,11 @@ export default {
         loan_repaid_total: 0,
         principal_recovered: 0,
         interest_collected: 0,
+        upfront_interest_collected: 0,
+        total_interest_collected: 0,
         penalty_cash_in: 0,
         profit_in: 0,
+        profit_withdrawals_out: 0,
         loan_disbursed_out: 0,
         opening_loan_migrated: 0,
         penalties_created_count: 0,
@@ -593,6 +809,7 @@ export default {
         penalties_paid_amount: 0,
         penalties_waived_count: 0,
         penalties_waived_amount: 0,
+        withdrawals_out: 0,
       };
 
       this.loans = {
@@ -612,8 +829,13 @@ export default {
     },
 
     async loadDashboard() {
-      this.loading = true;
       this.error = "";
+
+      if (!this.normalizeDateRange()) {
+        return;
+      }
+
+      this.loading = true;
 
       try {
         const res = await http.get("/me/dashboard", {
@@ -621,6 +843,34 @@ export default {
         });
 
         const payload = res?.data || {};
+
+        this.financialYear =
+          payload?.financial_year || null;
+
+        const resolvedFilters =
+          payload?.filters || {};
+
+        if (
+          resolvedFilters.financial_year_rule_id
+        ) {
+          this.filters.financial_year_rule_id =
+            Number(
+              resolvedFilters.financial_year_rule_id,
+            );
+        }
+
+        this.filters.from =
+          resolvedFilters.from || this.filters.from;
+
+        this.filters.to =
+          resolvedFilters.to || this.filters.to;
+
+        this.openingBalanceValue = Number(
+          payload?.kpis?.opening_balance ??
+            payload?.opening_balance ??
+            payload?.kpis?.period?.opening_balance ??
+            0,
+        );
 
         this.member = {
           id: payload?.member?.id || null,
@@ -631,12 +881,27 @@ export default {
         };
 
         this.appliedFilters = {
-          from: payload?.filters?.from || this.filters.from || "",
-          to: payload?.filters?.to || this.filters.to || "",
+          financial_year_rule_id:
+            payload?.financial_year?.id ||
+            this.filters.financial_year_rule_id ||
+            "",
+          from:
+            payload?.filters?.from ||
+            this.filters.from ||
+            "",
+          to:
+            payload?.filters?.to ||
+            this.filters.to ||
+            "",
         };
 
         this.kpis = {
-          member_balance: Number(payload?.kpis?.member_balance || 0),
+          member_balance: Number(
+            payload?.kpis?.member_balance ??
+              payload?.kpis?.closing_position ??
+              payload?.closing_position ??
+              0,
+          ),
         };
 
         this.period = {
@@ -644,9 +909,24 @@ export default {
           loan_repayment_cash_in: Number(payload?.kpis?.period?.loan_repayment_cash_in || 0),
           loan_repaid_total: Number(payload?.kpis?.period?.loan_repaid_total || 0),
           principal_recovered: Number(payload?.kpis?.period?.principal_recovered || 0),
-          interest_collected: Number(payload?.kpis?.period?.interest_collected || 0),
-          penalty_cash_in: Number(payload?.kpis?.period?.penalty_cash_in || 0),
-          profit_in: Number(payload?.kpis?.period?.profit_in || 0),
+          interest_collected: Number(
+            payload?.kpis?.period?.interest_collected || 0,
+          ),
+          upfront_interest_collected: Number(
+            payload?.kpis?.period?.upfront_interest_collected || 0,
+          ),
+          total_interest_collected: Number(
+            payload?.kpis?.period?.total_interest_collected || 0,
+          ),
+          penalty_cash_in: Number(
+            payload?.kpis?.period?.penalty_cash_in || 0,
+          ),
+          profit_in: Number(
+            payload?.kpis?.period?.profit_in || 0,
+          ),
+          profit_withdrawals_out: Number(
+            payload?.kpis?.period?.profit_withdrawals_out || 0,
+          ),
           loan_disbursed_out: Number(payload?.kpis?.period?.loan_disbursed_out || 0),
           opening_loan_migrated: Number(payload?.kpis?.period?.opening_loan_migrated || 0),
           penalties_created_count: Number(payload?.kpis?.period?.penalties_created_count || 0),
@@ -655,6 +935,11 @@ export default {
           penalties_paid_amount: Number(payload?.kpis?.period?.penalties_paid_amount || 0),
           penalties_waived_count: Number(payload?.kpis?.period?.penalties_waived_count || 0),
           penalties_waived_amount: Number(payload?.kpis?.period?.penalties_waived_amount || 0),
+          withdrawals_out: Number(
+            payload?.kpis?.period?.withdrawals_out ??
+              payload?.kpis?.period?.withdrawals ??
+              0,
+          ),
         };
 
         this.loans = {
@@ -675,18 +960,43 @@ export default {
           : [];
       } catch (e) {
         this.resetData();
-        this.error =
+        const errors = e?.response?.data?.errors;
+
+        const firstError = errors
+          ? Object.values(errors)?.[0]?.[0]
+          : null;
+
+        const message =
+          firstError ||
           e?.response?.data?.message ||
           e?.message ||
           "Failed to load dashboard";
+
+        this.error = String(message).includes(
+          "outside the selected financial year",
+        )
+          ? "The requested period does not belong to the selected financial year. The date range has been reset."
+          : message;
+
+        if (
+          String(message).includes(
+            "outside the selected financial year",
+          )
+        ) {
+          this.applySelectedFinancialYearRange();
+        }
       } finally {
         this.loading = false;
       }
     },
   },
 
-  mounted() {
-    this.loadDashboard();
+  async mounted() {
+    await this.loadFinancialYears();
+
+    if (this.filters.financial_year_rule_id) {
+      await this.loadDashboard();
+    }
   },
 };
 </script>
@@ -725,7 +1035,7 @@ export default {
 
 .hero-filter-card {
   width: 100%;
-  max-width: 520px;
+  max-width: 760px;
   background: rgba(255, 255, 255, 0.88);
   border: 1px solid #e2e8f0;
   border-radius: 20px;
@@ -918,6 +1228,13 @@ export default {
   color: #0f172a;
   font-size: 1.15rem;
   font-weight: 800;
+}
+
+.mini-stat-note,
+.flow-note {
+  margin-top: 6px;
+  color: #64748b;
+  font-size: 0.78rem;
 }
 
 .transactions-card {

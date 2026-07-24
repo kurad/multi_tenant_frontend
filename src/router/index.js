@@ -1,10 +1,9 @@
 import { createRouter, createWebHistory } from "vue-router";
-import LoginView from "../views/LoginView.vue";
 
 import AdminLayout from "@/layouts/AdminLayout.vue";
-import MemberLayout from "@/layouts/MemberLayout.vue"; // if you have it, else remove
+import MemberLayout from "@/layouts/MemberLayout.vue";
 
-import DashboardView from "@/views/admin/DashboardView.vue"; // your admin overview page
+import DashboardView from "@/views/admin/DashboardView.vue";
 import MembersView from "@/views/admin/MembersView.vue";
 import AdminBulkContributions from "@/views/admin/AdminBulkContributions.vue";
 
@@ -23,11 +22,59 @@ const routes = [
     meta: { guest: true },
   },
 
-  // Member area (nest under MemberLayout if you have it)
+  // System Owner area
+  {
+    path: "/owner",
+    name: "SystemOwnerDashboard",
+    component: () => import("@/views/owner/SystemOwnerDashboardView.vue"),
+    meta: {
+      requiresAuth: true,
+      requiresSystemOwner: true,
+      skipGroupCheck: true,
+    },
+  },
+  {
+    path: "/owner/groups",
+    name: "OwnerGroups",
+    component: () => import("@/views/owner/OwnerGroupsView.vue"),
+    meta: {
+      requiresAuth: true,
+      requiresSystemOwner: true,
+      skipGroupCheck: true,
+    },
+  },
+
+  // Group selection
+  {
+    path: "/select-group",
+    name: "SelectGroup",
+    component: () => import("@/views/SelectGroupView.vue"),
+    meta: {
+      requiresAuth: true,
+      skipGroupCheck: true,
+    },
+  },
+
+  // Group management inside selected group
+  {
+    path: "/groups",
+    name: "GroupManagement",
+    component: () => import("@/views/GroupManagementView.vue"),
+    meta: {
+      requiresAuth: true,
+      requiresGroup: true,
+      allowedGroupRoles: ["owner", "admin"],
+    },
+  },
+
+  // Member area
   {
     path: "/me",
-    component: MemberLayout, // remove this wrapper if you don't have MemberLayout
-    meta: { auth: true },
+    component: MemberLayout,
+    meta: {
+      requiresAuth: true,
+      requiresGroup: true,
+    },
     children: [
       {
         path: "",
@@ -50,12 +97,12 @@ const routes = [
         component: () => import("@/views/me/MyLoans.vue"),
       },
       {
-        path: "/me/my-loan-applications",
+        path: "my-loan-applications",
         name: "my-loan-applications",
         component: () => import("@/views/me/MyLoanApplicationsView.vue"),
       },
       {
-        path: "/me/withdrawals",
+        path: "withdrawals",
         name: "my-withdrawals",
         component: () => import("@/views/me/MyWithdrawalsView.vue"),
       },
@@ -67,11 +114,15 @@ const routes = [
     ],
   },
 
-  // Admin area (nest under AdminLayout)
+  // Admin area for selected group
   {
     path: "/admin",
     component: AdminLayout,
-    meta: { auth: true, roles: ["admin", "treasurer"] },
+    meta: {
+      requiresAuth: true,
+      requiresGroup: true,
+      allowedGroupRoles: ["owner", "admin", "treasurer"],
+    },
     children: [
       {
         path: "",
@@ -104,40 +155,38 @@ const routes = [
         component: AdminBulkContributions,
       },
       {
-        path: "/admin/loans/import",
+        path: "loans/import",
         name: "AdminLoanBulkImport",
         component: () => import("@/views/admin/AdminLoanBulkImport.vue"),
-        meta: { requiresAuth: true, roles: ["admin", "treasurer"] },
       },
       {
-        path: "/admin/loans/repayment-sheet",
+        path: "loans/repayment-sheet",
         name: "LoanRepaymentSheet",
         component: () => import("@/views/admin/LoanRepaymentSheetView.vue"),
-        meta: { requiresAuth: true, roles: ["admin", "treasurer"] },
       },
       {
-        path: "/admin/reconciliation",
+        path: "reconciliation",
         name: "Reconciliation",
         component: () => import("@/views/admin/ReconciliationView.vue"),
-        meta: { requiresAuth: true, roles: ["admin", "treasurer"] },
       },
       {
-        path: "/admin/loans",
+        path: "loans",
         name: "admin-loans",
         component: () => import("@/views/admin/AdminLoansView.vue"),
       },
       {
-        path: "/admin/loan-applications-review",
+        path: "loan-applications-review",
         name: "loan-applications-review",
         component: () => import("@/views/admin/LoanApplicationsReviewView.vue"),
       },
       {
-        path: "/admin/reports/monthly-matrix",
+        path: "reports/monthly-matrix",
         name: "MonthlyMatrixReport",
-        component: () => import("@/views/admin/reports/MonthlyMatrixReportView.vue"),
+        component: () =>
+          import("@/views/admin/reports/MonthlyMatrixReportView.vue"),
       },
       {
-        path: "/admin/withdrawals",
+        path: "withdrawals",
         name: "withdrawal-review",
         component: () => import("@/views/admin/WithdrawalReviewView.vue"),
       },
@@ -162,28 +211,60 @@ const routes = [
         component: () => import("@/views/admin/ProfitCyclesAdmin.vue"),
       },
       {
-        path: "/admin/members/:id/financial-statement",
+        path: "members/:id/financial-statement",
         name: "MemberFinancialStatement",
         component: () =>
           import("@/views/admin/MemberFinancialStatementView.vue"),
-        meta: { requiresAuth: true, roles: ["admin", "treasurer"] },
       },
       {
-        path: "/admin/payroll-batches",
+        path: "payroll-batches",
         name: "PayrollBatches",
         component: () => import("@/views/admin/PayrollBatchesView.vue"),
-        meta: { requiresAuth: true, roles: ["admin", "treasurer"] },
+      },
+      {
+        path: "/admin/settings/rules",
+        name: "GroupRulesSettings",
+        component: () =>
+          import("@/views/admin/settings/GroupRulesSettingsView.vue"),
+        meta: {
+          requiresAuth: true,
+          requiresGroup: true,
+          allowedGroupRoles: ["admin"],
+        },
+      },
+      {
+        path: "/admin/financial-year-closures",
+        name: "FinancialYearClosures",
+        component: () => import("@/views/admin/FinancialYearClosuresView.vue"),
+        meta: {
+          requiresAuth: true,
+          requiresGroup: true,
+          allowedGroupRoles: ["admin", "treasurer"],
+        },
       },
     ],
   },
 
-  // Redirect root based on role
+  // Root redirect
   {
     path: "/",
     redirect: () => {
+      if (!isAuthed()) return "/login/sms";
+
       const user = getUser();
-      if (!user) return "/login/sms";
-      return ["admin", "treasurer"].includes(user.role) ? "/admin" : "/me";
+
+      if (isSystemOwner(user)) {
+        return "/owner";
+      }
+
+      const activeGroupId = getActiveGroupId();
+      const activeGroupRole = getActiveGroupRole();
+
+      if (!activeGroupId) return "/select-group";
+
+      const adminRoles = ["owner", "admin", "treasurer"];
+
+      return adminRoles.includes(activeGroupRole) ? "/admin" : "/me";
     },
   },
 
@@ -207,24 +288,71 @@ function getUser() {
   }
 }
 
+function getActiveGroupId() {
+  return localStorage.getItem("active_group_id");
+}
+
+function getActiveGroupRole() {
+  return localStorage.getItem("active_group_role") || "member";
+}
+
+function isSystemOwner(user) {
+  return user?.role === "system_owner";
+}
+
 router.beforeEach((to) => {
-  // Needs auth but not logged in
-  if (to.meta.auth && !isAuthed()) return { path: "/login/sms" };
+  const authed = isAuthed();
+  const user = getUser();
+  const activeGroupId = getActiveGroupId();
+  const activeGroupRole = getActiveGroupRole();
 
   // Guest route but already logged in
-  if (to.meta.guest && isAuthed()) {
-    const user = getUser();
-    if (!user) return { path: "/login/sms" };
-    return ["admin", "treasurer"].includes(user.role)
+  if (to.meta.guest && authed) {
+    if (isSystemOwner(user)) {
+      return { path: "/owner" };
+    }
+
+    if (!activeGroupId) {
+      return { path: "/select-group" };
+    }
+
+    const adminRoles = ["owner", "admin", "treasurer"];
+
+    return adminRoles.includes(activeGroupRole)
       ? { path: "/admin" }
       : { path: "/me" };
   }
 
-  // Role-based access
-  const user = getUser();
-  if (to.meta.roles && user && !to.meta.roles.includes(user.role)) {
+  // Needs auth but not logged in
+  if (to.meta.requiresAuth && !authed) {
+    return { path: "/login/sms" };
+  }
+
+  // System owner route protection
+  if (to.meta.requiresSystemOwner && !isSystemOwner(user)) {
+    return { path: "/" };
+  }
+
+  // If system owner tries normal group area without selected group,
+  // keep them in owner area instead of select-group.
+  if (isSystemOwner(user) && to.meta.requiresGroup && !activeGroupId) {
+    return { path: "/owner" };
+  }
+
+  // Needs selected group but no active group
+  if (to.meta.requiresGroup && !to.meta.skipGroupCheck && !activeGroupId) {
+    return { path: "/select-group" };
+  }
+
+  // Group-role access control
+  if (
+    to.meta.allowedGroupRoles &&
+    !to.meta.allowedGroupRoles.includes(activeGroupRole)
+  ) {
     return { path: "/me" };
   }
+
+  return true;
 });
 
 export default router;
